@@ -1,7 +1,6 @@
 {
-  "buildCommand": "",
-  "outputDirectory": ".",
-  "rewrites": [
-    { "source": "/", "destination": "/preview.html" }
-  ]
+  "framework": null,
+  "installCommand": "echo 'Static deploy - skipping npm install'",
+  "buildCommand": "mkdir -p dist && cp preview.html dist/index.html && cp -R public src dist/",
+  "outputDirectory": "dist"
 }

@@ -1,0 +1,733 @@
+:root {
+  --bg-evening: #171310;
+  --surface-paper: #f3efe7;
+  --surface-card: #ece6da;
+  --ink-primary: #1f1c18;
+  --ink-muted: #6c645a;
+  --warm-gold: #d6b889;
+  --hud-glass: rgba(20, 17, 14, 0.72);
+  --hud-border: rgba(243, 239, 231, 0.16);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-evening);
+  color: var(--surface-paper);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.app-root {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: radial-gradient(circle at 55% 48%, #2a221a 0%, #14100d 100%);
+}
+
+.canvas-stage {
+  position: absolute;
+  inset: 0;
+  transition: filter 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.65s ease;
+}
+
+.canvas-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 52% 48%,
+    rgba(255, 206, 120, 0.05) 0%,
+    rgba(255, 198, 110, 0.02) 48%,
+    rgba(42, 28, 14, 0.24) 100%
+  );
+}
+
+.canvas-stage.dimmed {
+  filter: brightness(0.42) blur(3px);
+}
+
+.canvas-stage.deep-dimmed {
+  filter: brightness(0.26) blur(7px);
+}
+
+/* Loading veil */
+.loading-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: #14110e;
+  color: rgba(243, 239, 231, 0.85);
+  transition: opacity 0.6s ease, visibility 0.6s ease;
+}
+
+.loading-veil.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.loading-bar-track {
+  width: 160px;
+  height: 2px;
+  background: rgba(243, 239, 231, 0.14);
+  overflow: hidden;
+  border-radius: 2px;
+}
+
+.loading-bar-fill {
+  height: 100%;
+  background: var(--warm-gold);
+  transition: width 0.25s ease;
+}
+
+.loading-label {
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+/* Minimal floating hover tooltip */
+.hover-tooltip {
+  position: fixed;
+  z-index: 20;
+  pointer-events: none;
+  transform: translate(-50%, -140%);
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--hud-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--hud-border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  transition: opacity 0.18s ease;
+}
+
+.hover-tooltip-title {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #f6f2ea;
+}
+
+.hover-tooltip-sub {
+  font-size: 11px;
+  color: rgba(243, 239, 231, 0.56);
+}
+
+/* Minimal Top-Right Close / Back Button (only shown inside active views) */
+.hud-close-btn {
+  position: fixed;
+  top: 26px;
+  right: 28px;
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--hud-border);
+  background: var(--hud-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--surface-paper);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+}
+
+.hud-close-btn:hover {
+  background: rgba(34, 29, 24, 0.92);
+  border-color: rgba(243, 239, 231, 0.35);
+  transform: translateY(-1px);
+}
+
+/* Hanging Print Lightbox Overlay */
+.print-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px;
+  background: rgba(12, 10, 8, 0.56);
+}
+
+.print-card-frame {
+  position: relative;
+  background: #f4f0e8;
+  padding: 20px 20px 28px 20px;
+  box-shadow: 0 36px 90px rgba(0, 0, 0, 0.65), 0 2px 6px rgba(0, 0, 0, 0.25);
+  max-width: min(76vw, 860px);
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.print-image-slot {
+  position: relative;
+  background: linear-gradient(145deg, #e5dfd3 0%, #d8d1c4 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.print-image-slot.landscape {
+  width: min(68vw, 760px);
+  aspect-ratio: 3 / 2;
+}
+
+.print-image-slot.portrait {
+  height: min(68vh, 660px);
+  aspect-ratio: 3 / 4;
+}
+
+.print-image-slot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.blank-slot-mark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: #7c7468;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-align: center;
+  padding: 16px;
+}
+
+.print-meta-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  color: var(--ink-primary);
+}
+
+.print-meta-title {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.print-meta-sub {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.nav-arrow-btn {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 40;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--hud-border);
+  background: var(--hud-glass);
+  backdrop-filter: blur(12px);
+  color: var(--surface-paper);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.nav-arrow-btn:hover {
+  background: rgba(40, 34, 28, 0.92);
+  transform: translateY(-50%) scale(1.06);
+}
+
+.nav-arrow-btn.left {
+  left: 28px;
+}
+
+.nav-arrow-btn.right {
+  right: 28px;
+}
+
+/* Circular, Grid-Less Telescope Viewfinder Overlay */
+.telescope-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  background: radial-gradient(circle at 50% 47%, rgba(5, 6, 8, 0.25) 0%, rgba(4, 5, 7, 0.94) 44%, #020304 68%);
+}
+
+.telescope-lens-housing {
+  position: relative;
+  width: min(68vmin, 560px);
+  height: min(68vmin, 560px);
+  border-radius: 50%;
+  padding: 14px;
+  background: radial-gradient(circle at 32% 28%, #3a3126 0%, #191511 65%, #0c0a08 100%);
+  box-shadow:
+    0 32px 100px rgba(0, 0, 0, 0.85),
+    inset 0 1px 2px rgba(226, 197, 148, 0.25),
+    inset 0 -3px 8px rgba(0, 0, 0, 0.8);
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.telescope-lens-housing:active {
+  cursor: grabbing;
+}
+
+.telescope-lens-aperture {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 45%, #1d2129 0%, #090b10 85%);
+  box-shadow: inset 0 0 42px rgba(0, 0, 0, 0.82);
+}
+
+/* Subtle natural optical edge vignette ONLY — strictly ZERO crosshairs or grid lines */
+.telescope-lens-aperture::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: inset 0 0 58px 18px rgba(0, 0, 0, 0.72);
+}
+
+.telescope-slide {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.telescope-slide img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.telescope-blank-sky {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: radial-gradient(circle at 48% 46%, #1f2430 0%, #0d1016 70%, #06070a 100%);
+  color: rgba(243, 239, 231, 0.65);
+  text-align: center;
+  padding: 40px;
+}
+
+.telescope-caption-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.telescope-title {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 24px;
+  font-weight: 500;
+  color: var(--surface-paper);
+}
+
+.telescope-meta {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: rgba(214, 184, 137, 0.82);
+  text-transform: uppercase;
+}
+
+.telescope-dots {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.telescope-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(243, 239, 231, 0.24);
+  border: none;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.telescope-dot.active {
+  background: var(--warm-gold);
+  transform: scale(1.3);
+}
+
+/* Retro Camera Rear LCD Viewfinder Overlay (CLASSIC CHROME style) */
+.camera-lcd-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 48%, rgba(14, 12, 10, 0.72) 0%, rgba(8, 7, 6, 0.96) 58%, #040404 100%);
+}
+
+.camera-body-panel {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 24px 28px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, #252320 0%, #151412 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 36px 90px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.camera-lcd-screen {
+  position: relative;
+  width: min(52vw, 480px);
+  aspect-ratio: 3 / 2;
+  background: #0d0e0f;
+  border-radius: 6px;
+  border: 6px solid #0b0b0c;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.camera-lcd-screen img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.camera-lcd-hud-top {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  justify-content: space-between;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: rgba(246, 242, 232, 0.92);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.camera-lcd-hud-bottom {
+  position: absolute;
+  bottom: 12px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  justify-content: space-between;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: rgba(214, 184, 137, 0.9);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.camera-dpad-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.camera-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 34px);
+  grid-template-rows: repeat(3, 34px);
+  gap: 4px;
+  align-items: center;
+  justify-items: center;
+}
+
+.dpad-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #1b1a18;
+  color: rgba(243, 239, 231, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.dpad-btn:hover {
+  background: #2f2c27;
+  color: var(--warm-gold);
+}
+
+.dpad-btn:active {
+  transform: scale(0.92);
+}
+
+.dpad-center {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #111;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8px;
+  color: rgba(243, 239, 231, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Full-screen 2D Editorial Trip Album Overlay */
+.album-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: #f5f1e9;
+  color: var(--ink-primary);
+  overflow-y: auto;
+  animation: slideUpFade 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.album-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 40px;
+  background: rgba(245, 241, 233, 0.88);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(31, 28, 24, 0.08);
+}
+
+.album-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: 1px solid rgba(31, 28, 24, 0.2);
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: var(--ink-primary);
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.album-back-btn:hover {
+  background: rgba(31, 28, 24, 0.06);
+  border-color: rgba(31, 28, 24, 0.4);
+}
+
+.album-container {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 56px 40px 96px;
+}
+
+.album-hero {
+  margin-bottom: 56px;
+  border-bottom: 1px solid rgba(31, 28, 24, 0.12);
+  padding-bottom: 36px;
+}
+
+.album-volume {
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin-bottom: 10px;
+}
+
+.album-title {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: clamp(44px, 6vw, 72px);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  line-height: 1.02;
+  margin-bottom: 12px;
+}
+
+.album-subtitle {
+  font-size: 16px;
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+
+.album-day-section {
+  margin-bottom: 64px;
+}
+
+.album-day-header {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 24px;
+  margin-bottom: 24px;
+  align-items: baseline;
+}
+
+.album-day-num {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.album-day-heading {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 30px;
+  font-weight: 500;
+  margin-bottom: 8px;
+}
+
+.album-day-note {
+  font-size: 15px;
+  line-height: 1.65;
+  color: #4f4840;
+  max-width: 640px;
+}
+
+.album-masonry-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 20px;
+}
+
+.album-photo-card {
+  background: #fff;
+  padding: 12px 12px 16px;
+  box-shadow: 0 6px 24px rgba(31, 28, 24, 0.06);
+  cursor: pointer;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.album-photo-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 32px rgba(31, 28, 24, 0.12);
+}
+
+.album-photo-frame {
+  width: 100%;
+  background: linear-gradient(145deg, #eae4d9 0%, #dcd4c6 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.album-photo-frame.landscape {
+  aspect-ratio: 3 / 2;
+}
+
+.album-photo-frame.portrait {
+  aspect-ratio: 3 / 4;
+}
+
+.album-photo-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.album-photo-caption {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+/* Album photo lightbox */
+.album-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(16, 13, 10, 0.92);
+  backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 40px;
+}
+
+@keyframes fadeInScale {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes slideUpFade {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Travel Photography Studio — Live 3D Preview</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./src/styles/index.css?v=3" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
+          "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/index.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main class="app-root">
+      <div id="loading-veil" class="loading-veil">
+        <div class="loading-bar-track">
+          <div id="loading-bar" class="loading-bar-fill" style="width: 15%"></div>
+        </div>
+        <div id="loading-label" class="loading-label">Loading evening studio</div>
+      </div>
+
+      <div id="canvas-stage" class="canvas-stage"></div>
+
+      <div id="overlay-root"></div>
+    </main>
+
+    <script type="module">
+      import * as THREE from 'three';
+      import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+      import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+      import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+      import gsap from 'gsap';
+
+      const HERO_POS = new THREE.Vector3(0, 1.33, 3.02);
+      const HERO_TARGET = new THREE.Vector3(0, 1.15, 0);
+
+      const BOOK_MESH_TO_ALBUM = {
+        Book_Goa: { id: 'goa', label: 'GOA' },
+        Book_Utah: { id: 'utah', label: 'UTAH' },
+        Book_NewYork: { id: 'new-york', label: 'NEW YORK' },
+        Book_Thailand: { id: 'thailand', label: 'THAILAND' },
+        Book_Ladakh: { id: 'ladakh', label: 'LADAKH' },
+      };
+
+      const stageEl = document.getElementById('canvas-stage');
+      const loadingVeil = document.getElementById('loading-veil');
+      const loadingBar = document.getElementById('loading-bar');
+      const loadingLabel = document.getElementById('loading-label');
+      const overlayRoot = document.getElementById('overlay-root');
+
+      const config = await fetch('./src/data/gallery.json?v=3').then((r) => r.json());
+
+      // Three.js Renderer & Scene
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 0.94;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      stageEl.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#c8c1b4');
+
+      // Subtle studio IBL for realistic brass, lens, and leaf sheen without washing out contrast
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environmentIntensity = 0.32;
+
+      const camera = new THREE.PerspectiveCamera(27.1, window.innerWidth / window.innerHeight, 0.05, 30);
+      camera.position.copy(HERO_POS);
+      const lookAtTarget = HERO_TARGET.clone();
+      camera.lookAt(lookAtTarget);
+
+      // Multi-Source Reference Lighting (soft shadows only): neutral-warm studio bounce + lower-left lamp glow + right shelf lamp glow
+      scene.add(new THREE.HemisphereLight('#f2eee8', '#8d7a63', 0.85));
+
+      const keyLight = new THREE.DirectionalLight('#fff4e4', 0.72);
+      keyLight.position.set(1.6, 2.5, 3.2);
+      keyLight.target.position.set(0, 1.32, 0);
+      scene.add(keyLight.target);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(2048, 2048);
+      keyLight.shadow.bias = -0.0004;
+      keyLight.shadow.normalBias = 0.015;
+      keyLight.shadow.radius = 8;
+      keyLight.shadow.camera.near = 0.5;
+      keyLight.shadow.camera.far = 10;
+      keyLight.shadow.camera.left = -2.6;
+      keyLight.shadow.camera.right = 2.6;
+      keyLight.shadow.camera.top = 2.6;
+      keyLight.shadow.camera.bottom = -2.6;
+      scene.add(keyLight);
+
+      // Source 1: Warm amber floor-lamp glow washing up the lower-left wall, telescope & books
+      const warmLeftLamp = new THREE.PointLight('#ff9c42', 3.2, 3.6, 1.7);
+      warmLeftLamp.position.set(-1.25, 1.05, 0.35);
+      scene.add(warmLeftLamp);
+
+      // Source 2: Barely visible whisper of warm light under the shelf lamp
+      const warmRightShelfLamp = new THREE.PointLight('#ffba70', 0.10, 1.2, 2.2);
+      warmRightShelfLamp.position.set(1.04, 1.44, 0.14);
+      scene.add(warmRightShelfLamp);
+
+      // State
+      let activeMode = { type: 'room' };
+      let hoveredBook = null;
+      let hoveredProp = null;
+      const bookRestPos = {};
+      let camProp = null;
+      let camPropRest = null;
+      let telePivot = null;
+      let telePivotRestRot = null;
+      let roomRoot = null;
+
+      // Load Draco-compressed room.glb
+      const dracoLoader = new DRACOLoader();
+      dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/libs/draco/gltf/');
+      const gltfLoader = new GLTFLoader();
+      gltfLoader.setDRACOLoader(dracoLoader);
+
+      const maxAniso = renderer.capabilities.getMaxAnisotropy();
+      gltfLoader.load(
+        './public/models/room.glb?v=16',
+        (gltf) => {
+          roomRoot = gltf.scene;
+          roomRoot.traverse((obj) => {
+            if (obj.isMesh) {
+              obj.castShadow = obj.name !== 'Room_Wall';
+              obj.receiveShadow = true;
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              mats.forEach((m) => {
+                if (!m) return;
+                if (m.map) m.map.anisotropy = maxAniso;
+                if (m.normalMap) m.normalMap.anisotropy = maxAniso;
+                if (m.roughnessMap) m.roughnessMap.anisotropy = maxAniso;
+                if (obj.name === 'Room_Wall') m.color.set('#fffcf2');
+              });
+            }
+            if (BOOK_MESH_TO_ALBUM[obj.name]) {
+              bookRestPos[obj.name] = obj.position.clone();
+            }
+            if (obj.name === 'Prop_Camera') {
+              camProp = obj;
+              camPropRest = { pos: obj.position.clone(), rot: obj.rotation.clone() };
+            }
+            if (obj.name === 'Tele_TubePivot') {
+              telePivot = obj;
+              telePivotRestRot = obj.rotation.clone();
+            }
+          });
+          scene.add(roomRoot);
+          loadingBar.style.width = '100%';
+          setTimeout(() => loadingVeil.classList.add('hidden'), 260);
+        },
+        (xhr) => {
+          if (xhr.total > 0) {
+            const pct = Math.min(95, Math.round((xhr.loaded / xhr.total) * 100));
+            loadingBar.style.width = `${pct}%`;
+          }
+        },
+        (err) => {
+          console.error(err);
+          loadingLabel.textContent = 'Error loading room.glb: ' + (err?.message || err);
+        }
+      );
+
+      // ---------------------------------------------------------------------
+      // Dynamic Hanging Photo Wall with Real Spring-Pendulum Physics
+      // ---------------------------------------------------------------------
+      function mulberry32(seed) {
+        let a = seed;
+        return () => {
+          let t = (a += 0x6d2b79f5);
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      const wallGroup = new THREE.Group();
+      scene.add(wallGroup);
+
+      // Procedural braided jute twine texture (twisted fibers + bump) for crisp horizontal & vertical threads
+      function makeBraidedTwineTextures() {
+        const c = document.createElement('canvas');
+        c.width = 128; c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#7c6244';
+        ctx.fillRect(0, 0, 128, 128);
+        for (let i = -128; i < 256; i += 14) {
+          ctx.strokeStyle = '#a88c66';
+          ctx.lineWidth = 5;
+          ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + 128, 128); ctx.stroke();
+          ctx.strokeStyle = '#57422c';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(i + 6, 0); ctx.lineTo(i + 134, 128); ctx.stroke();
+        }
+        const map = new THREE.CanvasTexture(c);
+        map.wrapS = map.wrapT = THREE.RepeatWrapping;
+        map.colorSpace = THREE.SRGBColorSpace;
+        map.repeat.set(42, 2);
+        return map;
+      }
+      const twineTex = makeBraidedTwineTextures();
+      const matTwineTop = new THREE.MeshStandardMaterial({ map: twineTex, bumpMap: twineTex, bumpScale: 0.003, roughness: 0.94 });
+      const matTwine = new THREE.MeshStandardMaterial({ color: '#8a6f4e', roughness: 0.94 });
+      const matPin = new THREE.MeshStandardMaterial({ color: '#b59064', roughness: 0.78 });
+      const matPaper = new THREE.MeshStandardMaterial({ color: '#eee7da', roughness: 0.86 });
+      const matBlank = new THREE.MeshStandardMaterial({ color: '#dad0be', roughness: 0.76 });
+
+      // Top catenary braided jute twine
+      const catPts = [];
+      for (let i = 0; i < 32; i++) {
+        const t = i / 31;
+        const x = -1.16 + t * 2.32;
+        const sag = 0.045 * (1 - Math.pow(2 * t - 1, 2));
+        catPts.push(new THREE.Vector3(x, 1.81 - sag, 0.014));
+      }
+      const topTwine = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(catPts), 64, 0.0024, 8, false),
+        matTwineTop
+      );
+      topTwine.castShadow = true;
+      wallGroup.add(topTwine);
+
+      // Invisible wake plane
+      const wakePlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.0, 0.85),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+      );
+      wakePlane.position.set(0, 1.44, 0.036);
+      wallGroup.add(wakePlane);
+
+      const rng = mulberry32(42);
+      const texLoader = new THREE.TextureLoader();
+      const strings = [];
+      const prints = [];
+      const printClickMeshes = [];
+      let pCounter = 0;
+
+      for (let c = 0; c < 9; c++) {
+        const t = c / 8;
+        const cx = -0.60 + t * 1.20;
+        const tCat = (cx + 1.16) / 2.32;
+        const sag = 0.045 * (1 - Math.pow(2 * tCat - 1, 2));
+        const yTop = 1.81 - sag;
+        const yBot = 1.1 + rng() * 0.12;
+        const len = yTop - yBot;
+
+        const strGroup = new THREE.Group();
+        strGroup.position.set(cx, yTop, 0.014);
+        const strMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.0009, 0.0009, len, 6), matTwine);
+        strMesh.position.y = -len / 2;
+        strMesh.castShadow = true;
+        strGroup.add(strMesh);
+        wallGroup.add(strGroup);
+
+        strings.push({ colIndex: c, x: cx, yTop, yBot, group: strGroup, angleZ: 0, velZ: 0 });
+
+        const nPrints = c === 4 ? 3 : 4;
+        const span = yTop - 0.07 - (yBot + 0.04);
+
+        for (let p = 0; p < nPrints; p++) {
+          if (pCounter >= config.favorites.length) break;
+          const fav = config.favorites[pCounter];
+          const frac = nPrints > 1 ? p / (nPrints - 1) : 0;
+          const py = Math.max(1.11, yTop - 0.09 - frac * Math.max(span, 0.25) + (rng() - 0.5) * 0.028);
+          const isLand = fav.orientation === 'landscape';
+          const w = isLand ? 0.126 : 0.094;
+          const h = isLand ? 0.094 : 0.124;
+          const restTiltZ = ((rng() - 0.5) * 12 * Math.PI) / 180;
+
+          const pivotY = py + h / 2;
+          const pGroup = new THREE.Group();
+          pGroup.position.set(cx, pivotY, 0.026);
+          pGroup.rotation.z = restTiltZ;
+
+          const paper = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.0014), matPaper);
+          paper.position.set(0, -h / 2, 0);
+          paper.castShadow = true;
+          paper.receiveShadow = true;
+          paper.userData = { printIndex: pCounter, title: fav.title };
+          pGroup.add(paper);
+          printClickMeshes.push(paper);
+
+          let innerMat = matBlank;
+          if (fav.image) {
+            const tex = texLoader.load(fav.image);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            innerMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62 });
+          }
+          const inner = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.012, h - 0.015), innerMat);
+          inner.position.set(0, -h / 2 + 0.001, 0.0009);
+          pGroup.add(inner);
+
+          const pin = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.026, 0.009), matPin);
+          pin.position.set(0, 0.005, 0.002);
+          pin.castShadow = true;
+          pGroup.add(pin);
+
+          wallGroup.add(pGroup);
+          prints.push({
+            index: pCounter,
+            colIndex: c,
+            x: cx,
+            y: py,
+            pivotY,
+            w,
+            h,
+            z: 0.026,
+            restTiltZ,
+            group: pGroup,
+            rotX: 0,
+            rotY: 0,
+            rotZ: restTiltZ,
+            velX: 0,
+            velY: 0,
+            velZ: 0,
+          });
+          pCounter++;
+        }
+      }
+
+      // Cursor raycasting & wake physics (NO camera parallax!)
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      const cursor = { active: false, x: 0, y: 1.45, vx: 0, vy: 0, lastTime: 0 };
+
+
+
+      function setHoveredBook(name) {
+        if (hoveredBook === name) return;
+        hoveredBook = name;
+        if (!roomRoot) return;
+        Object.keys(BOOK_MESH_TO_ALBUM).forEach((mName) => {
+          const obj = roomRoot.getObjectByName(mName);
+          const rest = bookRestPos[mName];
+          if (!obj || !rest) return;
+          const active = hoveredBook === mName && activeMode.type === 'room';
+          gsap.to(obj.position, {
+            x: rest.x + (active ? -0.008 : 0),
+            z: rest.z + (active ? 0.042 : 0),
+            duration: 0.34,
+            ease: 'power2.out',
+          });
+        });
+      }
+
+      // Subtle hover tilt for Telescope tube (stand stays stationary!) & Retro Camera
+      function setHoveredProp(kind) {
+        if (hoveredProp === kind) return;
+        hoveredProp = kind;
+        if (telePivot && telePivotRestRot) {
+          const tiltTele = kind === 'telescope' && activeMode.type === 'room';
+          gsap.to(telePivot.rotation, {
+            z: telePivotRestRot.z + (tiltTele ? 0.09 : 0),
+            duration: 0.38,
+            ease: 'power2.out',
+          });
+        }
+        if (camProp && camPropRest && activeMode.type === 'room') {
+          const tiltCam = kind === 'camera';
+          gsap.to(camProp.rotation, {
+            x: camPropRest.rot.x + (tiltCam ? -0.10 : 0),
+            duration: 0.34,
+            ease: 'power2.out',
+          });
+          gsap.to(camProp.position, {
+            y: camPropRest.pos.y + (tiltCam ? 0.009 : 0),
+            duration: 0.34,
+            ease: 'power2.out',
+          });
+        }
+      }
+
+      function resolveTarget(obj) {
+        let cur = obj;
+        while (cur) {
+          if (cur.userData && cur.userData.printIndex !== undefined) {
+            return { kind: 'print', index: cur.userData.printIndex, label: cur.userData.title, sub: 'Click to inspect' };
+          }
+          if (BOOK_MESH_TO_ALBUM[cur.name]) {
+            return { kind: 'book', meshName: cur.name, id: BOOK_MESH_TO_ALBUM[cur.name].id, label: BOOK_MESH_TO_ALBUM[cur.name].label, sub: 'Open album' };
+          }
+          if (cur.name === 'Prop_Telescope') {
+            return { kind: 'telescope', label: 'Telescope', sub: 'Viewfinder gallery' };
+          }
+          if (cur.name === 'Prop_Camera') {
+            return { kind: 'camera', label: 'Rangefinder', sub: 'Classic Chrome LCD' };
+          }
+          cur = cur.parent;
+        }
+        return null;
+      }
+
+      window.addEventListener('pointermove', (e) => {
+        if (activeMode.type !== 'room') return;
+        pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+        pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+
+        // 1. Cursor wake on hanging wall
+        const wakeHits = raycaster.intersectObject(wakePlane);
+        if (wakeHits.length > 0) {
+          const pt = wakeHits[0].point;
+          const now = performance.now() / 1000;
+          const dt = Math.max(now - cursor.lastTime, 0.008);
+          if (cursor.active && dt < 0.25) {
+            cursor.vx = THREE.MathUtils.clamp(THREE.MathUtils.lerp(cursor.vx, (pt.x - cursor.x) / dt, 0.45), -4.5, 4.5);
+            cursor.vy = THREE.MathUtils.clamp(THREE.MathUtils.lerp(cursor.vy, (pt.y - cursor.y) / dt, 0.45), -4.5, 4.5);
+          }
+          cursor.x = pt.x;
+          cursor.y = pt.y;
+          cursor.active = true;
+          cursor.lastTime = now;
+        } else {
+          cursor.active = false;
+        }
+
+        // 2. Interactive hover checks
+        const targets = roomRoot ? [...printClickMeshes, roomRoot] : printClickMeshes;
+        const hits = raycaster.intersectObjects(targets, true);
+        let found = null;
+        for (const h of hits) {
+          found = resolveTarget(h.object);
+          if (found) break;
+        }
+
+        if (found) {
+          document.body.style.cursor = 'pointer';
+          setHoveredBook(found.kind === 'book' ? found.meshName : null);
+          setHoveredProp(found.kind === 'telescope' || found.kind === 'camera' ? found.kind : null);
+        } else {
+          document.body.style.cursor = 'default';
+          setHoveredBook(null);
+          setHoveredProp(null);
+        }
+      });
+
+      renderer.domElement.addEventListener('click', (e) => {
+        if (activeMode.type !== 'room') return;
+        pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+        pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+
+        const targets = roomRoot ? [...printClickMeshes, roomRoot] : printClickMeshes;
+        const hits = raycaster.intersectObjects(targets, true);
+        for (const h of hits) {
+          const found = resolveTarget(h.object);
+          if (found) {
+            setHoveredBook(null);
+            setHoveredProp(null);
+            document.body.style.cursor = 'default';
+            if (found.kind === 'print') openPrint(found.index);
+            else if (found.kind === 'telescope') openTelescope();
+            else if (found.kind === 'book') openBook(found.id);
+            else if (found.kind === 'camera') openCamera();
+            break;
+          }
+        }
+      });
+
+      // Camera & Prop GSAP transitions
+      function animateCamera(pos, target, flipCameraProp, targetFov = 27.1, duration = 1.05) {
+        gsap.killTweensOf(camera.position);
+        gsap.killTweensOf(lookAtTarget);
+        gsap.killTweensOf(camera);
+        gsap.to(camera.position, { x: pos.x, y: pos.y, z: pos.z, duration, ease: 'power3.inOut' });
+        gsap.to(lookAtTarget, { x: target.x, y: target.y, z: target.z, duration, ease: 'power3.inOut' });
+        gsap.to(camera, {
+          fov: targetFov,
+          duration,
+          ease: 'power3.inOut',
+          onUpdate: () => camera.updateProjectionMatrix(),
+        });
+
+        if (camProp && camPropRest) {
+          gsap.killTweensOf(camProp.position);
+          gsap.killTweensOf(camProp.rotation);
+          if (flipCameraProp) {
+            gsap.to(camProp.position, { x: camPropRest.pos.x - 0.02, y: camPropRest.pos.y + 0.14, z: camPropRest.pos.z + 0.14, duration: 1.0, ease: 'power3.inOut' });
+            gsap.to(camProp.rotation, { x: camPropRest.rot.x, y: camPropRest.rot.y + Math.PI, z: camPropRest.rot.z, duration: 1.05, ease: 'power3.inOut' });
+          } else {
+            gsap.to(camProp.position, { x: camPropRest.pos.x, y: camPropRest.pos.y, z: camPropRest.pos.z, duration: 0.9, ease: 'power3.inOut' });
+            gsap.to(camProp.rotation, { x: camPropRest.rot.x, y: camPropRest.rot.y, z: camPropRest.rot.z, duration: 0.9, ease: 'power3.inOut' });
+          }
+        }
+      }
+
+      function getPrintScreenDelta(idx) {
+        const p = prints[idx];
+        if (!p) return { dx: 0, dy: 0, rotDeg: 0 };
+        const worldPos = new THREE.Vector3(p.group.position.x, p.group.position.y - p.h * 0.5, p.group.position.z);
+        worldPos.project(camera);
+        const sx = (worldPos.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-worldPos.y * 0.5 + 0.5) * window.innerHeight;
+        return {
+          dx: sx - window.innerWidth * 0.5,
+          dy: sy - window.innerHeight * 0.5,
+          rotDeg: -THREE.MathUtils.radToDeg(p.rotZ || 0),
+        };
+      }
+
+      let isClosing = false;
+      function closeToRoom() {
+        if (isClosing) return;
+        const prevMode = activeMode;
+        if (prevMode.type === 'print') {
+          isClosing = true;
+          const card = document.getElementById('print-card');
+          const bg = document.getElementById('print-bg');
+          const { dx, dy, rotDeg } = getPrintScreenDelta(prevMode.index);
+          stageEl.className = 'canvas-stage';
+          if (bg) gsap.to(bg, { opacity: 0, duration: 0.34, ease: 'power2.inOut' });
+          overlayRoot.querySelectorAll('.hud-close-btn, .nav-arrow-btn').forEach((el) => gsap.to(el, { opacity: 0, duration: 0.2 }));
+          if (card) {
+            gsap.to(card, {
+              x: dx,
+              y: dy,
+              scale: 0.16,
+              rotation: rotDeg,
+              opacity: 0.3,
+              duration: 0.36,
+              ease: 'power2.inOut',
+              onComplete: () => {
+                activeMode = { type: 'room' };
+                overlayRoot.innerHTML = '';
+                isClosing = false;
+              },
+            });
+            return;
+          }
+          isClosing = false;
+        } else if (prevMode.type === 'telescope') {
+          isClosing = true;
+          if (teleTimeline) { teleTimeline.kill(); teleTimeline = null; }
+          const bg = document.getElementById('tele-bg');
+          const housing = document.getElementById('tele-housing');
+          const cap = document.getElementById('tele-cap');
+          stageEl.className = 'canvas-stage';
+          animateCamera(HERO_POS, HERO_TARGET, false, 27.1, 0.95);
+          if (telePivot && telePivotRestRot) {
+            gsap.killTweensOf(telePivot.rotation);
+            gsap.to(telePivot.rotation, {
+              x: telePivotRestRot.x,
+              y: telePivotRestRot.y,
+              z: telePivotRestRot.z,
+              duration: 0.95,
+              ease: 'power3.inOut',
+            });
+          }
+          overlayRoot.querySelectorAll('.hud-close-btn, .nav-arrow-btn').forEach((el) => gsap.to(el, { opacity: 0, duration: 0.2 }));
+          if (cap) gsap.to(cap, { opacity: 0, y: 12, duration: 0.22 });
+          if (housing) gsap.to(housing, { scale: 0.24, opacity: 0, duration: 0.34, ease: 'power2.in' });
+          if (bg) {
+            gsap.to(bg, {
+              opacity: 0,
+              duration: 0.38,
+              ease: 'power2.in',
+              onComplete: () => {
+                activeMode = { type: 'room' };
+                overlayRoot.innerHTML = '';
+                isClosing = false;
+              },
+            });
+            return;
+          }
+          activeMode = { type: 'room' };
+          overlayRoot.innerHTML = '';
+          isClosing = false;
+          return;
+        } else if (prevMode.type === 'camera') {
+          isClosing = true;
+          if (camTimeline) { camTimeline.kill(); camTimeline = null; }
+          const bg = document.getElementById('cam-bg');
+          const panel = document.getElementById('cam-panel');
+          stageEl.className = 'canvas-stage';
+          animateCamera(HERO_POS, HERO_TARGET, false, 27.1, 0.95);
+          overlayRoot.querySelectorAll('.hud-close-btn').forEach((el) => gsap.to(el, { opacity: 0, duration: 0.2 }));
+          if (panel) gsap.to(panel, { scale: 0.3, opacity: 0, duration: 0.34, ease: 'power2.in' });
+          if (bg) {
+            gsap.to(bg, {
+              opacity: 0,
+              duration: 0.38,
+              ease: 'power2.in',
+              onComplete: () => {
+                activeMode = { type: 'room' };
+                overlayRoot.innerHTML = '';
+                isClosing = false;
+              },
+            });
+            return;
+          }
+          activeMode = { type: 'room' };
+          overlayRoot.innerHTML = '';
+          isClosing = false;
+          return;
+        }
+        activeMode = { type: 'room' };
+        stageEl.className = 'canvas-stage';
+        overlayRoot.innerHTML = '';
+        animateCamera(HERO_POS, HERO_TARGET, false, 27.1, 0.95);
+      }
+
+      // 1. Hanging Print Lightbox (smooth grow-from-wall animation!)
+      function openPrint(idx, fromWall = true) {
+        activeMode = { type: 'print', index: idx };
+        stageEl.className = 'canvas-stage deep-dimmed';
+        renderPrintOverlay(idx, fromWall);
+      }
+
+      function renderPrintOverlay(idx, fromWall = false, slideDir = 0) {
+        const cur = config.favorites[idx];
+        overlayRoot.innerHTML = `
+          <button class="hud-close-btn" id="btn-close">✕ <span>Close</span></button>
+          <button class="nav-arrow-btn left" id="btn-prev">‹</button>
+          <button class="nav-arrow-btn right" id="btn-next">›</button>
+          <div class="print-overlay" id="print-bg">
+            <div class="print-card-frame" id="print-card">
+              <div class="print-image-slot ${cur.orientation}">
+                ${cur.image ? `<img src="${cur.image}" alt="${cur.title}" />` : `<div class="blank-slot-mark"><span>${cur.title}</span><span style="opacity:0.65;font-size:10px">Set image path in src/data/gallery.json</span></div>`}
+              </div>
+              <div class="print-meta-row">
+                <span class="print-meta-title">${cur.title}</span>
+                <span class="print-meta-sub">${cur.location} · ${idx + 1} / ${config.favorites.length}</span>
+              </div>
+            </div>
+          </div>
+        `;
+        const card = document.getElementById('print-card');
+        const bg = document.getElementById('print-bg');
+        if (fromWall && card && bg) {
+          const { dx, dy, rotDeg } = getPrintScreenDelta(idx);
+          gsap.fromTo(bg, { opacity: 0 }, { opacity: 1, duration: 0.42, ease: 'power2.out' });
+          gsap.fromTo(
+            card,
+            { x: dx, y: dy, scale: 0.16, rotation: rotDeg, opacity: 0.55 },
+            { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1, duration: 0.58, ease: 'power3.out' }
+          );
+          gsap.fromTo(overlayRoot.querySelectorAll('.hud-close-btn, .nav-arrow-btn'), { opacity: 0 }, { opacity: 1, duration: 0.35, delay: 0.2 });
+        } else if (card && slideDir !== 0) {
+          gsap.fromTo(card, { x: slideDir * 44, opacity: 0.25, scale: 0.96 }, { x: 0, opacity: 1, scale: 1, duration: 0.32, ease: 'power2.out' });
+        }
+        document.getElementById('btn-close').onclick = closeToRoom;
+        document.getElementById('print-bg').onclick = closeToRoom;
+        document.getElementById('print-card').onclick = (e) => e.stopPropagation();
+        document.getElementById('btn-prev').onclick = () => {
+          const nextIdx = (idx - 1 + config.favorites.length) % config.favorites.length;
+          activeMode = { type: 'print', index: nextIdx };
+          renderPrintOverlay(nextIdx, false, -1);
+        };
+        document.getElementById('btn-next').onclick = () => {
+          const nextIdx = (idx + 1) % config.favorites.length;
+          activeMode = { type: 'print', index: nextIdx };
+          renderPrintOverlay(nextIdx, false, 1);
+        };
+      }
+
+      // 2. Immersive Telescope Zoom + Swivel Eyepiece Toward Viewer + Circular Viewfinder
+      let teleIdx = 0;
+      let teleTimeline = null;
+      function openTelescope() {
+        activeMode = { type: 'telescope' };
+        if (teleTimeline) { teleTimeline.kill(); teleTimeline = null; }
+
+        const pivotPos = new THREE.Vector3(-0.785, 0.936, 0.52);
+        let parentRotY = 0.384;
+        if (telePivot) {
+          telePivot.getWorldPosition(pivotPos);
+          if (telePivot.parent) parentRotY = telePivot.parent.rotation.y;
+        }
+
+        gsap.killTweensOf(camera.position);
+        gsap.killTweensOf(lookAtTarget);
+        gsap.killTweensOf(camera);
+        if (telePivot) gsap.killTweensOf(telePivot.rotation);
+
+        teleTimeline = gsap.timeline();
+        // Beat 1: Zoom directly onto the telescope on the left while turning its brass eyecup straight toward the viewer
+        teleTimeline.to(camera.position, { x: pivotPos.x, y: pivotPos.y + 0.01, z: pivotPos.z + 0.78, duration: 0.82, ease: 'power3.inOut' }, 0);
+        teleTimeline.to(lookAtTarget, { x: pivotPos.x, y: pivotPos.y, z: pivotPos.z, duration: 0.82, ease: 'power3.inOut' }, 0);
+        if (telePivot) {
+          teleTimeline.to(telePivot.rotation, {
+            x: 0,
+            y: Math.PI / 2 - parentRotY,
+            z: 0,
+            duration: 0.86,
+            ease: 'power3.inOut',
+          }, 0);
+        }
+        // Beat 2: Push straight into the circular brass eyecup as FOV narrows
+        teleTimeline.to(camera.position, { z: pivotPos.z + 0.31, y: pivotPos.y, duration: 0.44, ease: 'power2.in' }, 0.74);
+        teleTimeline.to(camera, {
+          fov: 16,
+          duration: 0.44,
+          ease: 'power2.in',
+          onUpdate: () => camera.updateProjectionMatrix(),
+        }, 0.74);
+        // Beat 3: Iris-open the circular viewfinder right out of the eyepiece
+        teleTimeline.call(() => {
+          if (activeMode.type !== 'telescope') return;
+          stageEl.className = 'canvas-stage deep-dimmed';
+          renderTelescopeOverlay(true);
+        }, null, 1.06);
+      }
+
+      function renderTelescopeOverlay(animateIris = false) {
+        const shots = config.telescope;
+        const cur = shots[teleIdx];
+        overlayRoot.innerHTML = `
+          <button class="hud-close-btn" id="btn-close">✕ <span>Close</span></button>
+          <button class="nav-arrow-btn left" id="btn-prev">‹</button>
+          <button class="nav-arrow-btn right" id="btn-next">›</button>
+          <div class="telescope-overlay" id="tele-bg">
+            <div class="telescope-lens-housing" id="tele-housing">
+              <div class="telescope-lens-aperture">
+                <div class="telescope-slide" id="tele-slide">
+                  ${cur.image ? `<img src="${cur.image}" alt="${cur.title}" draggable="false" />` : `<div class="telescope-blank-sky"><span style="font-size:12px;letter-spacing:0.18em;text-transform:uppercase">${cur.title}</span><span style="font-size:11px;opacity:0.55">Swipe or use arrows · Add image in gallery.json</span></div>`}
+                </div>
+              </div>
+            </div>
+            <div class="telescope-caption-bar" id="tele-cap">
+              <div class="telescope-title">${cur.title}</div>
+              <div class="telescope-meta">${cur.coordinates} · ${cur.focalInfo}</div>
+              <div class="telescope-dots">${shots.map((_, i) => `<button class="telescope-dot ${i === teleIdx ? 'active' : ''}" data-i="${i}"></button>`).join('')}</div>
+            </div>
+          </div>
+        `;
+        if (animateIris) {
+          const bg = document.getElementById('tele-bg');
+          const housing = document.getElementById('tele-housing');
+          const cap = document.getElementById('tele-cap');
+          if (bg) gsap.fromTo(bg, { opacity: 0 }, { opacity: 1, duration: 0.42, ease: 'power2.out' });
+          if (housing) gsap.fromTo(housing, { scale: 0.24, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.56, ease: 'power3.out' });
+          if (cap) gsap.fromTo(cap, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.42, delay: 0.22, ease: 'power2.out' });
+          gsap.fromTo(overlayRoot.querySelectorAll('.hud-close-btn, .nav-arrow-btn'), { opacity: 0 }, { opacity: 1, duration: 0.35, delay: 0.25 });
+        }
+        document.getElementById('btn-close').onclick = closeToRoom;
+        document.getElementById('tele-bg').onclick = closeToRoom;
+        document.getElementById('tele-cap').onclick = (e) => e.stopPropagation();
+        document.getElementById('btn-prev').onclick = () => { teleIdx = (teleIdx - 1 + shots.length) % shots.length; renderTelescopeOverlay(false); };
+        document.getElementById('btn-next').onclick = () => { teleIdx = (teleIdx + 1) % shots.length; renderTelescopeOverlay(false); };
+        overlayRoot.querySelectorAll('.telescope-dot').forEach((d) => {
+          d.onclick = () => { teleIdx = Number(d.dataset.i); renderTelescopeOverlay(); };
+        });
+
+        const housing = document.getElementById('tele-housing');
+        const slide = document.getElementById('tele-slide');
+        let startX = null;
+        let dx = 0;
+        housing.onclick = (e) => e.stopPropagation();
+        housing.onpointerdown = (e) => { startX = e.clientX; housing.setPointerCapture(e.pointerId); };
+        housing.onpointermove = (e) => { if (startX !== null) { dx = e.clientX - startX; slide.style.transform = `translateX(${dx * 0.45}px)`; } };
+        housing.onpointerup = () => {
+          if (startX === null) return;
+          if (dx < -48) { teleIdx = (teleIdx + 1) % shots.length; renderTelescopeOverlay(); }
+          else if (dx > 48) { teleIdx = (teleIdx - 1 + shots.length) % shots.length; renderTelescopeOverlay(); }
+          else slide.style.transform = 'translateX(0px)';
+          startX = null; dx = 0;
+        };
+      }
+
+      // 3. Retro Camera Zoom + Flip + Push Into Rear LCD (CLASSIC CHROME)
+      let camIdx = 0;
+      let camTimeline = null;
+      function openCamera() {
+        activeMode = { type: 'camera' };
+        if (camTimeline) { camTimeline.kill(); camTimeline = null; }
+
+        const targetX = camPropRest ? camPropRest.pos.x - 0.02 : 0.28;
+        const targetY = camPropRest ? camPropRest.pos.y + 0.175 : 0.92;
+        const targetZ = camPropRest ? camPropRest.pos.z + 0.14 : 0.49;
+
+        gsap.killTweensOf(camera.position);
+        gsap.killTweensOf(lookAtTarget);
+        gsap.killTweensOf(camera);
+        if (camProp) {
+          gsap.killTweensOf(camProp.position);
+          gsap.killTweensOf(camProp.rotation);
+        }
+
+        camTimeline = gsap.timeline();
+        // Beat 1: Zoom straight onto the retro camera while lifting & flipping it 180 deg to show its rear LCD
+        camTimeline.to(camera.position, { x: targetX, y: targetY + 0.01, z: targetZ + 0.62, duration: 0.80, ease: 'power3.inOut' }, 0);
+        camTimeline.to(lookAtTarget, { x: targetX, y: targetY, z: targetZ, duration: 0.80, ease: 'power3.inOut' }, 0);
+        if (camProp && camPropRest) {
+          camTimeline.to(camProp.position, { x: camPropRest.pos.x - 0.02, y: camPropRest.pos.y + 0.14, z: camPropRest.pos.z + 0.14, duration: 0.82, ease: 'power3.inOut' }, 0);
+          camTimeline.to(camProp.rotation, { x: camPropRest.rot.x, y: camPropRest.rot.y + Math.PI, z: camPropRest.rot.z, duration: 0.84, ease: 'power3.inOut' }, 0);
+        }
+        // Beat 2: Push straight into the rear LCD as FOV narrows
+        camTimeline.to(camera.position, { z: targetZ + 0.22, y: targetY, duration: 0.42, ease: 'power2.in' }, 0.72);
+        camTimeline.to(camera, {
+          fov: 15,
+          duration: 0.42,
+          ease: 'power2.in',
+          onUpdate: () => camera.updateProjectionMatrix(),
+        }, 0.72);
+        // Beat 3: Expand the rear LCD playback panel seamlessly over a dark surround
+        camTimeline.call(() => {
+          if (activeMode.type !== 'camera') return;
+          stageEl.className = 'canvas-stage deep-dimmed';
+          renderCameraOverlay(true);
+        }, null, 1.02);
+      }
+
+      function renderCameraOverlay(animateIn = false) {
+        const list = config.cameraHighlights;
+        const cur = list[camIdx];
+        overlayRoot.innerHTML = `
+          <button class="hud-close-btn" id="btn-close">✕ <span>Close</span></button>
+          <div class="camera-lcd-overlay" id="cam-bg">
+            <div class="camera-body-panel" id="cam-panel">
+              <div class="camera-lcd-screen">
+                ${cur.image ? `<img src="${cur.image}" alt="${cur.title}" />` : `<div class="blank-slot-mark" style="color:rgba(243,239,231,0.55)"><span>${cur.title}</span><span style="font-size:10px;opacity:0.65">Add highlight image in gallery.json</span></div>`}
+                <div class="camera-lcd-hud-top"><span>${cur.filmSim}</span><span>${camIdx + 1}/${list.length}</span></div>
+                <div class="camera-lcd-hud-bottom"><span>${cur.title.toUpperCase()}</span><span>${cur.exif}</span></div>
+              </div>
+              <div class="camera-dpad-col">
+                <div class="camera-dpad">
+                  <div></div><button class="dpad-btn" id="dp-up">▲</button><div></div>
+                  <button class="dpad-btn" id="dp-left">◀</button><div class="dpad-center">OK</div><button class="dpad-btn" id="dp-right">▶</button>
+                  <div></div><button class="dpad-btn" id="dp-down">▼</button><div></div>
+                </div>
+                <span style="font-family:JetBrains Mono,monospace;font-size:9px;letter-spacing:0.14em;color:rgba(243,239,231,0.45)">PLAYBACK</span>
+              </div>
+            </div>
+          </div>
+        `;
+        if (animateIn) {
+          const bg = document.getElementById('cam-bg');
+          const panel = document.getElementById('cam-panel');
+          if (bg) gsap.fromTo(bg, { opacity: 0 }, { opacity: 1, duration: 0.38, ease: 'power2.out' });
+          if (panel) gsap.fromTo(panel, { scale: 0.32, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.5, ease: 'power3.out' });
+          gsap.fromTo(overlayRoot.querySelectorAll('.hud-close-btn'), { opacity: 0 }, { opacity: 1, duration: 0.3, delay: 0.2 });
+        }
+        document.getElementById('btn-close').onclick = closeToRoom;
+        document.getElementById('cam-bg').onclick = closeToRoom;
+        document.getElementById('cam-panel').onclick = (e) => e.stopPropagation();
+        const prev = () => { camIdx = (camIdx - 1 + list.length) % list.length; renderCameraOverlay(false); };
+        const next = () => { camIdx = (camIdx + 1) % list.length; renderCameraOverlay(false); };
+        document.getElementById('dp-up').onclick = prev;
+        document.getElementById('dp-left').onclick = prev;
+        document.getElementById('dp-down').onclick = next;
+        document.getElementById('dp-right').onclick = next;
+      }
+
+      // 4. Editorial Trip Album Overlay
+      function openBook(albumId) {
+        activeMode = { type: 'book', albumId };
+        animateCamera(new THREE.Vector3(-0.21, 1.02, 1.24), new THREE.Vector3(-0.26, 0.84, 0.45), false);
+        setTimeout(() => {
+          if (activeMode.type !== 'book') return;
+          const album = config.albums.find((a) => a.id === albumId);
+          if (!album) return;
+          overlayRoot.innerHTML = `
+            <div class="album-overlay">
+              <div class="album-topbar">
+                <button class="album-back-btn" id="btn-back">← Back to Room</button>
+                <span style="font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:#6c645a">${album.dates} · ${album.title}</span>
+              </div>
+              <div class="album-container">
+                <header class="album-hero">
+                  <div class="album-volume">${album.dates}</div>
+                  <h1 class="album-title">${album.title}</h1>
+                  <p class="album-subtitle">${album.subtitle}</p>
+                </header>
+                ${album.days
+                  .map(
+                    (day) => `
+                  <section class="album-day-section">
+                    <div class="album-day-header">
+                      <div class="album-day-num">${day.dayNumber}</div>
+                      <div>
+                        <h2 class="album-day-heading">${day.heading}</h2>
+                        <p class="album-day-note">${day.journalNote}</p>
+                      </div>
+                    </div>
+                    <div class="album-masonry-grid">
+                      ${day.photos
+                        .map(
+                          (ph) => `
+                        <article class="album-photo-card">
+                          <div class="album-photo-frame ${ph.aspect}">
+                            ${ph.image ? `<img src="${ph.image}" alt="${ph.caption}" loading="lazy" />` : `<div class="blank-slot-mark"><span>${ph.id.toUpperCase()}</span><span style="font-size:10px;opacity:0.65">Blank placeholder</span></div>`}
+                          </div>
+                          <p class="album-photo-caption">${ph.caption}</p>
+                        </article>
+                      `
+                        )
+                        .join('')}
+                    </div>
+                  </section>
+                `
+                  )
+                  .join('')}
+              </div>
+            </div>
+          `;
+          document.getElementById('btn-back').onclick = closeToRoom;
+        }, 760);
+      }
+
+      // Keyboard navigation
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && activeMode.type !== 'room') closeToRoom();
+        if (activeMode.type === 'print') {
+          if (e.key === 'ArrowLeft') {
+            const nextIdx = (activeMode.index - 1 + config.favorites.length) % config.favorites.length;
+            activeMode = { type: 'print', index: nextIdx };
+            renderPrintOverlay(nextIdx, false, -1);
+          }
+          if (e.key === 'ArrowRight') {
+            const nextIdx = (activeMode.index + 1) % config.favorites.length;
+            activeMode = { type: 'print', index: nextIdx };
+            renderPrintOverlay(nextIdx, false, 1);
+          }
+        } else if (activeMode.type === 'telescope') {
+          if (e.key === 'ArrowLeft') { teleIdx = (teleIdx - 1 + config.telescope.length) % config.telescope.length; renderTelescopeOverlay(); }
+          if (e.key === 'ArrowRight') { teleIdx = (teleIdx + 1) % config.telescope.length; renderTelescopeOverlay(); }
+        } else if (activeMode.type === 'camera') {
+          if (e.key === 'ArrowLeft') { camIdx = (camIdx - 1 + config.cameraHighlights.length) % config.cameraHighlights.length; renderCameraOverlay(); }
+          if (e.key === 'ArrowRight') { camIdx = (camIdx + 1) % config.cameraHighlights.length; renderCameraOverlay(); }
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Render & Spring-Pendulum Physics Loop
+      const clock = new THREE.Clock();
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.033);
+        const t = clock.elapsedTime;
+
+        cursor.vx *= Math.exp(-8.5 * dt);
+        cursor.vy *= Math.exp(-8.5 * dt);
+        const speed = Math.hypot(cursor.vx, cursor.vy);
+        const interactive = activeMode.type === 'room';
+
+        for (let i = 0; i < strings.length; i++) {
+          const s = strings[i];
+          const breeze = Math.sin(t * 0.72 + i * 0.85) * 0.005;
+          if (cursor.active && interactive && speed > 0.025) {
+            const dx = s.x - cursor.x;
+            const dy = (s.yTop + s.yBot) * 0.5 - cursor.y;
+            const distSq = dx * dx + dy * dy * 0.3;
+            if (distSq < 0.14) s.velZ += cursor.vx * Math.exp(-distSq / 0.036) * 1.85 * dt;
+          }
+          s.velZ += (-9.5 * (s.angleZ - breeze) - 2.0 * s.velZ) * dt;
+          s.angleZ = THREE.MathUtils.clamp(s.angleZ + s.velZ * dt, -0.18, 0.18);
+          s.group.rotation.z = s.angleZ;
+        }
+
+        for (let i = 0; i < prints.length; i++) {
+          const p = prints[i];
+          const s = strings[p.colIndex];
+          const unclipped = activeMode.type === 'print' && activeMode.index === i;
+          p.group.visible = !unclipped;
+          if (unclipped) continue;
+
+          const mbX = Math.sin(t * 0.95 + i * 0.7) * 0.016;
+          const mbY = Math.cos(t * 0.78 + i * 1.1) * 0.014;
+          if (cursor.active && interactive && speed > 0.02) {
+            const dx = p.x - cursor.x;
+            const dy = p.y - cursor.y;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < 0.12) {
+              const f = Math.exp(-distSq / 0.028);
+              p.velY += cursor.vx * f * 5.6 * dt;
+              p.velZ += cursor.vx * f * 2.8 * dt;
+              p.velX += (-cursor.vy * 2.6 + Math.abs(cursor.vx) * 2.2) * f * dt;
+            }
+          }
+          const targetZ = p.restTiltZ + s.angleZ * 1.4;
+          p.velX += (-11.5 * (p.rotX - mbX) - 2.2 * p.velX) * dt;
+          p.velY += (-10.0 * (p.rotY - mbY) - 2.0 * p.velY) * dt;
+          p.velZ += (-9.5 * (p.rotZ - targetZ) - 2.1 * p.velZ) * dt;
+          p.rotX = THREE.MathUtils.clamp(p.rotX + p.velX * dt, -0.14, 0.48);
+          p.rotY = THREE.MathUtils.clamp(p.rotY + p.velY * dt, -0.46, 0.46);
+          p.rotZ = THREE.MathUtils.clamp(p.rotZ + p.velZ * dt, p.restTiltZ - 0.32, p.restTiltZ + 0.32);
+
+          const drop = s.yTop - p.pivotY;
+          // Keep every swinging/twisting card cleanly in front of the vertical twine thread
+          const clearanceZ = Math.abs(Math.sin(p.rotY)) * (p.w * 0.52) + Math.max(0, -Math.sin(p.rotX)) * (p.h * 0.52) + Math.max(0, p.rotX) * 0.012;
+          p.group.position.set(p.x + Math.sin(s.angleZ) * drop, p.pivotY, p.z + clearanceZ);
+          p.group.rotation.set(p.rotX, p.rotY, p.rotZ);
+        }
+
+        camera.lookAt(lookAtTarget);
+        renderer.render(scene, camera);
+      }
+      animate();
+    </script>
+  </body>
+</html>

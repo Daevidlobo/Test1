@@ -1,0 +1,654 @@
+{
+  "favorites": [
+    {
+      "id": "fav-01",
+      "orientation": "landscape",
+      "title": "Frame 01",
+      "location": "Travel Archive",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-01.jpg"
+    },
+    {
+      "id": "fav-02",
+      "orientation": "landscape",
+      "title": "Frame 02",
+      "location": "Travel Archive",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-02.jpg"
+    },
+    {
+      "id": "fav-03",
+      "orientation": "portrait",
+      "title": "Frame 03",
+      "location": "Travel Archive",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-03.jpg"
+    },
+    {
+      "id": "fav-04",
+      "orientation": "landscape",
+      "title": "Frame 04",
+      "location": "Travel Archive",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-04.jpg"
+    },
+    {
+      "id": "fav-05",
+      "orientation": "portrait",
+      "title": "Frame 05",
+      "location": "Travel Archive",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-05.jpg"
+    },
+    {
+      "id": "fav-06",
+      "orientation": "landscape",
+      "title": "Frame 06",
+      "location": "Travel Archive",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-06.jpg"
+    },
+    {
+      "id": "fav-07",
+      "orientation": "landscape",
+      "title": "Frame 07",
+      "location": "Travel Archive",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-07.jpg"
+    },
+    {
+      "id": "fav-08",
+      "orientation": "landscape",
+      "title": "Campal \u00b7 1",
+      "location": "Panaji, Goa",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-08.jpg"
+    },
+    {
+      "id": "fav-09",
+      "orientation": "landscape",
+      "title": "Campal \u00b7 2",
+      "location": "Panaji, Goa",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-09.jpg"
+    },
+    {
+      "id": "fav-10",
+      "orientation": "landscape",
+      "title": "Frame 10",
+      "location": "Travel Archive",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-10.jpg"
+    },
+    {
+      "id": "fav-11",
+      "orientation": "portrait",
+      "title": "Frame 11",
+      "location": "Travel Archive",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-11.jpg"
+    },
+    {
+      "id": "fav-12",
+      "orientation": "portrait",
+      "title": "Frame 12",
+      "location": "Travel Archive",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-12.jpg"
+    },
+    {
+      "id": "fav-13",
+      "orientation": "landscape",
+      "title": "Kodaikanal \u00b7 4",
+      "location": "Tamil Nadu, India",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-13.jpg"
+    },
+    {
+      "id": "fav-14",
+      "orientation": "landscape",
+      "title": "Kodaikanal \u00b7 5",
+      "location": "Tamil Nadu, India",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-14.jpg"
+    },
+    {
+      "id": "fav-15",
+      "orientation": "landscape",
+      "title": "Ladakh \u00b7 11",
+      "location": "Ladakh, India",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-15.jpg"
+    },
+    {
+      "id": "fav-16",
+      "orientation": "landscape",
+      "title": "Ladakh \u00b7 14",
+      "location": "Ladakh, India",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-16.jpg"
+    },
+    {
+      "id": "fav-17",
+      "orientation": "portrait",
+      "title": "Ladakh \u00b7 20",
+      "location": "Ladakh, India",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-17.jpg"
+    },
+    {
+      "id": "fav-18",
+      "orientation": "landscape",
+      "title": "Ladakh \u00b7 26",
+      "location": "Ladakh, India",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-18.jpg"
+    },
+    {
+      "id": "fav-19",
+      "orientation": "portrait",
+      "title": "Ladakh \u00b7 3",
+      "location": "Ladakh, India",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-19.jpg"
+    },
+    {
+      "id": "fav-20",
+      "orientation": "portrait",
+      "title": "Ladakh \u00b7 33",
+      "location": "Ladakh, India",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-20.jpg"
+    },
+    {
+      "id": "fav-21",
+      "orientation": "landscape",
+      "title": "Ladakh \u00b7 38",
+      "location": "Ladakh, India",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-21.jpg"
+    },
+    {
+      "id": "fav-22",
+      "orientation": "portrait",
+      "title": "Ladakh \u00b7 4",
+      "location": "Ladakh, India",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-22.jpg"
+    },
+    {
+      "id": "fav-23",
+      "orientation": "portrait",
+      "title": "Ladakh \u00b7 42",
+      "location": "Ladakh, India",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-23.jpg"
+    },
+    {
+      "id": "fav-24",
+      "orientation": "landscape",
+      "title": "Ladakh \u00b7 55",
+      "location": "Ladakh, India",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-24.jpg"
+    },
+    {
+      "id": "fav-25",
+      "orientation": "portrait",
+      "title": "Ladakh \u00b7 58",
+      "location": "Ladakh, India",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-25.jpg"
+    },
+    {
+      "id": "fav-26",
+      "orientation": "landscape",
+      "title": "Ladakh \u00b7 60",
+      "location": "Ladakh, India",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-26.jpg"
+    },
+    {
+      "id": "fav-27",
+      "orientation": "landscape",
+      "title": "Ladakh \u00b7 73",
+      "location": "Ladakh, India",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-27.jpg"
+    },
+    {
+      "id": "fav-28",
+      "orientation": "landscape",
+      "title": "Ladakh \u00b7 74",
+      "location": "Ladakh, India",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-28.jpg"
+    },
+    {
+      "id": "fav-29",
+      "orientation": "landscape",
+      "title": "Frame 29",
+      "location": "Travel Archive",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-29.jpg"
+    },
+    {
+      "id": "fav-30",
+      "orientation": "landscape",
+      "title": "Frame 30",
+      "location": "Travel Archive",
+      "year": "2026",
+      "image": "./public/photos/wall/wall-30.jpg"
+    },
+    {
+      "id": "fav-31",
+      "orientation": "landscape",
+      "title": "Frame 31",
+      "location": "Drop your photo in gallery.json",
+      "year": "2026",
+      "image": ""
+    },
+    {
+      "id": "fav-32",
+      "orientation": "portrait",
+      "title": "Frame 32",
+      "location": "Drop your photo in gallery.json",
+      "year": "2026",
+      "image": ""
+    },
+    {
+      "id": "fav-33",
+      "orientation": "landscape",
+      "title": "Frame 33",
+      "location": "Drop your photo in gallery.json",
+      "year": "2026",
+      "image": ""
+    },
+    {
+      "id": "fav-34",
+      "orientation": "portrait",
+      "title": "Frame 34",
+      "location": "Drop your photo in gallery.json",
+      "year": "2026",
+      "image": ""
+    },
+    {
+      "id": "fav-35",
+      "orientation": "landscape",
+      "title": "Frame 35",
+      "location": "Drop your photo in gallery.json",
+      "year": "2026",
+      "image": ""
+    }
+  ],
+  "albums": [
+    {
+      "id": "goa",
+      "meshName": "Book_Goa",
+      "title": "GOA",
+      "subtitle": "Monsoon Coastlines & Laterite Lanes",
+      "dates": "Volume I",
+      "accentColor": "#596e7a",
+      "days": [
+        {
+          "dayNumber": "Day 01",
+          "heading": "Fontainhas & Morning Light",
+          "journalNote": "Slow walks through ochre-painted Portuguese alleys before the midday heat settled over Panaji.",
+          "photos": [
+            {
+              "id": "goa-1",
+              "caption": "Morning light on Fontainhas balconies",
+              "aspect": "landscape",
+              "image": ""
+            },
+            {
+              "id": "goa-2",
+              "caption": "Quiet lane after early rain",
+              "aspect": "portrait",
+              "image": ""
+            },
+            {
+              "id": "goa-3",
+              "caption": "Old bakery window",
+              "aspect": "landscape",
+              "image": ""
+            }
+          ]
+        },
+        {
+          "dayNumber": "Day 02",
+          "heading": "South Goa Coves & Dusk",
+          "journalNote": "Palm silhouettes, warm Arabian Sea tides, and long exposures as the horizon turned amber.",
+          "photos": [
+            {
+              "id": "goa-4",
+              "caption": "Low tide reflections",
+              "aspect": "portrait",
+              "image": ""
+            },
+            {
+              "id": "goa-5",
+              "caption": "Fishing boats at golden hour",
+              "aspect": "landscape",
+              "image": ""
+            },
+            {
+              "id": "goa-6",
+              "caption": "Last light over the cliffs",
+              "aspect": "landscape",
+              "image": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "utah",
+      "meshName": "Book_Utah",
+      "title": "UTAH",
+      "subtitle": "Red Rock Canyons & Desert Silence",
+      "dates": "Volume II",
+      "accentColor": "#616b59",
+      "days": [
+        {
+          "dayNumber": "Day 01",
+          "heading": "Zion & Sandstone Walls",
+          "journalNote": "Towering Navajo sandstone glowing copper in the first hour of sunrise.",
+          "photos": [
+            {
+              "id": "utah-1",
+              "caption": "Canyon overlook at dawn",
+              "aspect": "landscape",
+              "image": ""
+            },
+            {
+              "id": "utah-2",
+              "caption": "Virgin River bend",
+              "aspect": "portrait",
+              "image": ""
+            },
+            {
+              "id": "utah-3",
+              "caption": "Switchbacks in late afternoon shade",
+              "aspect": "landscape",
+              "image": ""
+            }
+          ]
+        },
+        {
+          "dayNumber": "Day 02",
+          "heading": "Moab & Open Highways",
+          "journalNote": "Endless red-earth horizons and desert wind across the arches.",
+          "photos": [
+            {
+              "id": "utah-4",
+              "caption": "Natural sandstone arch",
+              "aspect": "portrait",
+              "image": ""
+            },
+            {
+              "id": "utah-5",
+              "caption": "Dusk over the mesas",
+              "aspect": "landscape",
+              "image": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "new-york",
+      "meshName": "Book_NewYork",
+      "title": "NEW YORK",
+      "subtitle": "Steel Canyons, Steam & Street Frames",
+      "dates": "Volume III",
+      "accentColor": "#8a8379",
+      "days": [
+        {
+          "dayNumber": "Day 01",
+          "heading": "Lower Manhattan & SoHo",
+          "journalNote": "Cast-iron facades, sharp afternoon shadows across cobblestone streets, and subway exits.",
+          "photos": [
+            {
+              "id": "ny-1",
+              "caption": "Cast-iron geometry in SoHo",
+              "aspect": "portrait",
+              "image": ""
+            },
+            {
+              "id": "ny-2",
+              "caption": "Yellow cabs through steam",
+              "aspect": "landscape",
+              "image": ""
+            },
+            {
+              "id": "ny-3",
+              "caption": "Crosswalk light at 5 PM",
+              "aspect": "landscape",
+              "image": ""
+            }
+          ]
+        },
+        {
+          "dayNumber": "Day 02",
+          "heading": "Brooklyn Bridge & Blue Hour",
+          "journalNote": "Crossing the East River as the skyline flickered awake against an indigo sky.",
+          "photos": [
+            {
+              "id": "ny-4",
+              "caption": "Bridge cables at twilight",
+              "aspect": "portrait",
+              "image": ""
+            },
+            {
+              "id": "ny-5",
+              "caption": "Manhattan skyline from DUMBO",
+              "aspect": "landscape",
+              "image": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "thailand",
+      "meshName": "Book_Thailand",
+      "title": "THAILAND",
+      "subtitle": "Lantern Markets & Limestone Bays",
+      "dates": "Volume IV",
+      "accentColor": "#595550",
+      "days": [
+        {
+          "dayNumber": "Day 01",
+          "heading": "Chiang Mai Old City",
+          "journalNote": "Incense smoke drifting across temple courtyards and warm lantern glow after sunset.",
+          "photos": [
+            {
+              "id": "th-1",
+              "caption": "Morning monks in quiet lane",
+              "aspect": "portrait",
+              "image": ""
+            },
+            {
+              "id": "th-2",
+              "caption": "Temple roof details",
+              "aspect": "landscape",
+              "image": ""
+            },
+            {
+              "id": "th-3",
+              "caption": "Night market street food",
+              "aspect": "landscape",
+              "image": ""
+            }
+          ]
+        },
+        {
+          "dayNumber": "Day 02",
+          "heading": "Krabi & Longtail Boats",
+          "journalNote": "Emerald water tucked beneath sheer karst cliffs at early morning low tide.",
+          "photos": [
+            {
+              "id": "th-4",
+              "caption": "Longtail bows on turquoise water",
+              "aspect": "landscape",
+              "image": ""
+            },
+            {
+              "id": "th-5",
+              "caption": "Limestone silhouette at dusk",
+              "aspect": "portrait",
+              "image": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ladakh",
+      "meshName": "Book_Ladakh",
+      "title": "LADAKH",
+      "subtitle": "High Passes, Monasteries & Thin Air",
+      "dates": "Volume V",
+      "accentColor": "#876342",
+      "days": [
+        {
+          "dayNumber": "Day 01",
+          "heading": "Leh & Thiksey Monastery",
+          "journalNote": "Crisp Himalayan air at 3,500m, prayer flags snapping against deep cobalt skies.",
+          "photos": [
+            {
+              "id": "ld-1",
+              "caption": "Whitewashed monastery walls at sunrise",
+              "aspect": "landscape",
+              "image": ""
+            },
+            {
+              "id": "ld-2",
+              "caption": "Prayer flags over the Indus valley",
+              "aspect": "portrait",
+              "image": ""
+            },
+            {
+              "id": "ld-3",
+              "caption": "Shadow lines on barren ridges",
+              "aspect": "landscape",
+              "image": ""
+            }
+          ]
+        },
+        {
+          "dayNumber": "Day 02",
+          "heading": "Nubra Valley & Pangong",
+          "journalNote": "High-altitude sand dunes meeting snow-dusted peaks and glacial blue water.",
+          "photos": [
+            {
+              "id": "ld-4",
+              "caption": "Road winding up Khardung La",
+              "aspect": "landscape",
+              "image": ""
+            },
+            {
+              "id": "ld-5",
+              "caption": "Still water at Pangong Tso",
+              "aspect": "landscape",
+              "image": ""
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "telescope": [
+    {
+      "id": "tele-01",
+      "title": "Evening Moonrise",
+      "coordinates": "Dusk Horizon",
+      "focalInfo": "600mm \u00b7 f/8",
+      "caption": "Captured through the refractor.",
+      "image": "./public/photos/telescope/tele-01.jpg"
+    },
+    {
+      "id": "tele-02",
+      "title": "Eclipse",
+      "coordinates": "Solar Eclipse",
+      "focalInfo": "900mm \u00b7 f/11",
+      "caption": "Captured through the refractor.",
+      "image": "./public/photos/telescope/tele-02.jpg"
+    },
+    {
+      "id": "tele-03",
+      "title": "Lunar Transit",
+      "coordinates": "Waxing Moon & Jet",
+      "focalInfo": "1200mm \u00b7 f/10",
+      "caption": "Captured through the refractor.",
+      "image": "./public/photos/telescope/tele-03.jpg"
+    },
+    {
+      "id": "tele-04",
+      "title": "Solar Transit",
+      "coordinates": "Solar Filter \u00b7 Jet",
+      "focalInfo": "1200mm \u00b7 f/11",
+      "caption": "Captured through the refractor.",
+      "image": "./public/photos/telescope/tele-04.jpg"
+    }
+  ],
+  "cameraHighlights": [
+    {
+      "id": "cam-01",
+      "title": "Coastal Dawn",
+      "filmSim": "CLASSIC CHROME",
+      "exif": "35mm \u00b7 f/2.8 \u00b7 1/500s \u00b7 ISO 200",
+      "image": ""
+    },
+    {
+      "id": "cam-02",
+      "title": "Desert Highway",
+      "filmSim": "CLASSIC CHROME",
+      "exif": "35mm \u00b7 f/5.6 \u00b7 1/1000s \u00b7 ISO 160",
+      "image": ""
+    },
+    {
+      "id": "cam-03",
+      "title": "SoHo Shadows",
+      "filmSim": "CLASSIC CHROME",
+      "exif": "35mm \u00b7 f/4.0 \u00b7 1/320s \u00b7 ISO 400",
+      "image": ""
+    },
+    {
+      "id": "cam-04",
+      "title": "Lantern Alley",
+      "filmSim": "CLASSIC CHROME",
+      "exif": "35mm \u00b7 f/2.0 \u00b7 1/125s \u00b7 ISO 1600",
+      "image": ""
+    },
+    {
+      "id": "cam-05",
+      "title": "Mountain Pass",
+      "filmSim": "CLASSIC CHROME",
+      "exif": "35mm \u00b7 f/8.0 \u00b7 1/640s \u00b7 ISO 160",
+      "image": ""
+    },
+    {
+      "id": "cam-06",
+      "title": "Monsoon Pier",
+      "filmSim": "CLASSIC CHROME",
+      "exif": "35mm \u00b7 f/2.8 \u00b7 1/250s \u00b7 ISO 400",
+      "image": ""
+    },
+    {
+      "id": "cam-07",
+      "title": "Blue Hour Bridge",
+      "filmSim": "CLASSIC CHROME",
+      "exif": "35mm \u00b7 f/2.0 \u00b7 1/60s \u00b7 ISO 800",
+      "image": ""
+    },
+    {
+      "id": "cam-08",
+      "title": "Evening Studio",
+      "filmSim": "CLASSIC CHROME",
+      "exif": "35mm \u00b7 f/2.8 \u00b7 1/125s \u00b7 ISO 640",
+      "image": ""
+    }
+  ]
+}

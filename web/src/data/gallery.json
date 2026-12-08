@@ -3,281 +3,211 @@
     {
       "id": "fav-01",
       "orientation": "landscape",
-      "title": "Frame 01",
-      "location": "Travel Archive",
-      "year": "2026",
+      "title": "Gulmohar Canopy",
       "image": "./public/photos/wall/wall-01.jpg"
     },
     {
       "id": "fav-02",
       "orientation": "landscape",
-      "title": "Frame 02",
-      "location": "Travel Archive",
-      "year": "2026",
+      "title": "Monsoon Headland",
       "image": "./public/photos/wall/wall-02.jpg"
     },
     {
       "id": "fav-03",
       "orientation": "portrait",
-      "title": "Frame 03",
-      "location": "Travel Archive",
-      "year": "2026",
+      "title": "Golden Break",
       "image": "./public/photos/wall/wall-03.jpg"
     },
     {
       "id": "fav-04",
       "orientation": "landscape",
-      "title": "Frame 04",
-      "location": "Travel Archive",
-      "year": "2026",
+      "title": "Afterglow",
       "image": "./public/photos/wall/wall-04.jpg"
     },
     {
       "id": "fav-05",
       "orientation": "portrait",
-      "title": "Frame 05",
-      "location": "Travel Archive",
-      "year": "2026",
+      "title": "Tide Rock",
       "image": "./public/photos/wall/wall-05.jpg"
     },
     {
       "id": "fav-06",
       "orientation": "landscape",
-      "title": "Frame 06",
-      "location": "Travel Archive",
-      "year": "2026",
+      "title": "Rooftop Watch",
       "image": "./public/photos/wall/wall-06.jpg"
     },
     {
       "id": "fav-07",
       "orientation": "landscape",
-      "title": "Frame 07",
-      "location": "Travel Archive",
-      "year": "2026",
+      "title": "Above the Clouds",
       "image": "./public/photos/wall/wall-07.jpg"
     },
     {
       "id": "fav-08",
       "orientation": "landscape",
-      "title": "Campal \u00b7 1",
-      "location": "Panaji, Goa",
-      "year": "2026",
+      "title": "Campal 2025",
       "image": "./public/photos/wall/wall-08.jpg"
     },
     {
       "id": "fav-09",
       "orientation": "landscape",
-      "title": "Campal \u00b7 2",
-      "location": "Panaji, Goa",
-      "year": "2026",
+      "title": "Campal 2025",
       "image": "./public/photos/wall/wall-09.jpg"
     },
     {
       "id": "fav-10",
       "orientation": "landscape",
-      "title": "Frame 10",
-      "location": "Travel Archive",
-      "year": "2026",
+      "title": "Hidden Falls",
       "image": "./public/photos/wall/wall-10.jpg"
     },
     {
       "id": "fav-11",
       "orientation": "portrait",
-      "title": "Frame 11",
-      "location": "Travel Archive",
-      "year": "2026",
+      "title": "Crescent & Barge",
       "image": "./public/photos/wall/wall-11.jpg"
     },
     {
       "id": "fav-12",
       "orientation": "portrait",
-      "title": "Frame 12",
-      "location": "Travel Archive",
-      "year": "2026",
+      "title": "Laterite Well",
       "image": "./public/photos/wall/wall-12.jpg"
     },
     {
       "id": "fav-13",
       "orientation": "landscape",
-      "title": "Kodaikanal \u00b7 4",
-      "location": "Tamil Nadu, India",
-      "year": "2026",
+      "title": "Kodaikanal 2023",
       "image": "./public/photos/wall/wall-13.jpg"
     },
     {
       "id": "fav-14",
       "orientation": "landscape",
-      "title": "Kodaikanal \u00b7 5",
-      "location": "Tamil Nadu, India",
-      "year": "2026",
+      "title": "Kodaikanal 2023",
       "image": "./public/photos/wall/wall-14.jpg"
     },
     {
       "id": "fav-15",
       "orientation": "landscape",
-      "title": "Ladakh \u00b7 11",
-      "location": "Ladakh, India",
-      "year": "2026",
+      "title": "Ladakh 2023",
       "image": "./public/photos/wall/wall-15.jpg"
     },
     {
       "id": "fav-16",
       "orientation": "landscape",
-      "title": "Ladakh \u00b7 14",
-      "location": "Ladakh, India",
-      "year": "2026",
+      "title": "Ladakh 2023",
       "image": "./public/photos/wall/wall-16.jpg"
     },
     {
       "id": "fav-17",
       "orientation": "portrait",
-      "title": "Ladakh \u00b7 20",
-      "location": "Ladakh, India",
-      "year": "2026",
+      "title": "Ladakh 2023",
       "image": "./public/photos/wall/wall-17.jpg"
     },
     {
       "id": "fav-18",
       "orientation": "landscape",
-      "title": "Ladakh \u00b7 26",
-      "location": "Ladakh, India",
-      "year": "2026",
+      "title": "Ladakh 2023",
       "image": "./public/photos/wall/wall-18.jpg"
     },
     {
       "id": "fav-19",
       "orientation": "portrait",
-      "title": "Ladakh \u00b7 3",
-      "location": "Ladakh, India",
-      "year": "2026",
+      "title": "Ladakh 2023",
       "image": "./public/photos/wall/wall-19.jpg"
     },
     {
       "id": "fav-20",
       "orientation": "portrait",
-      "title": "Ladakh \u00b7 33",
-      "location": "Ladakh, India",
-      "year": "2026",
+      "title": "Ladakh 2023",
       "image": "./public/photos/wall/wall-20.jpg"
     },
     {
       "id": "fav-21",
       "orientation": "landscape",
-      "title": "Ladakh \u00b7 38",
-      "location": "Ladakh, India",
-      "year": "2026",
+      "title": "Ladakh 2023",
       "image": "./public/photos/wall/wall-21.jpg"
     },
     {
       "id": "fav-22",
       "orientation": "portrait",
-      "title": "Ladakh \u00b7 4",
-      "location": "Ladakh, India",
-      "year": "2026",
+      "title": "Ladakh 2023",
       "image": "./public/photos/wall/wall-22.jpg"
     },
     {
       "id": "fav-23",
       "orientation": "portrait",
-      "title": "Ladakh \u00b7 42",
-      "location": "Ladakh, India",
-      "year": "2026",
+      "title": "Ladakh 2023",
       "image": "./public/photos/wall/wall-23.jpg"
     },
     {
       "id": "fav-24",
       "orientation": "landscape",
-      "title": "Ladakh \u00b7 55",
-      "location": "Ladakh, India",
-      "year": "2026",
+      "title": "Ladakh 2023",
       "image": "./public/photos/wall/wall-24.jpg"
     },
     {
       "id": "fav-25",
       "orientation": "portrait",
-      "title": "Ladakh \u00b7 58",
-      "location": "Ladakh, India",
-      "year": "2026",
+      "title": "Ladakh 2023",
       "image": "./public/photos/wall/wall-25.jpg"
     },
     {
       "id": "fav-26",
       "orientation": "landscape",
-      "title": "Ladakh \u00b7 60",
-      "location": "Ladakh, India",
-      "year": "2026",
+      "title": "Ladakh 2023",
       "image": "./public/photos/wall/wall-26.jpg"
     },
     {
       "id": "fav-27",
       "orientation": "landscape",
-      "title": "Ladakh \u00b7 73",
-      "location": "Ladakh, India",
-      "year": "2026",
+      "title": "Ladakh 2023",
       "image": "./public/photos/wall/wall-27.jpg"
     },
     {
       "id": "fav-28",
       "orientation": "landscape",
-      "title": "Ladakh \u00b7 74",
-      "location": "Ladakh, India",
-      "year": "2026",
+      "title": "Ladakh 2023",
       "image": "./public/photos/wall/wall-28.jpg"
     },
     {
       "id": "fav-29",
       "orientation": "landscape",
-      "title": "Frame 29",
-      "location": "Travel Archive",
-      "year": "2026",
+      "title": "Last Light",
       "image": "./public/photos/wall/wall-29.jpg"
     },
     {
       "id": "fav-30",
       "orientation": "landscape",
-      "title": "Frame 30",
-      "location": "Travel Archive",
-      "year": "2026",
+      "title": "Ember Dusk",
       "image": "./public/photos/wall/wall-30.jpg"
     },
     {
       "id": "fav-31",
       "orientation": "landscape",
-      "title": "Frame 31",
-      "location": "Drop your photo in gallery.json",
-      "year": "2026",
+      "title": "",
       "image": ""
     },
     {
       "id": "fav-32",
       "orientation": "portrait",
-      "title": "Frame 32",
-      "location": "Drop your photo in gallery.json",
-      "year": "2026",
+      "title": "",
       "image": ""
     },
     {
       "id": "fav-33",
       "orientation": "landscape",
-      "title": "Frame 33",
-      "location": "Drop your photo in gallery.json",
-      "year": "2026",
+      "title": "",
       "image": ""
     },
     {
       "id": "fav-34",
       "orientation": "portrait",
-      "title": "Frame 34",
-      "location": "Drop your photo in gallery.json",
-      "year": "2026",
+      "title": "",
       "image": ""
     },
     {
       "id": "fav-35",
       "orientation": "landscape",
-      "title": "Frame 35",
-      "location": "Drop your photo in gallery.json",
-      "year": "2026",
+      "title": "",
       "image": ""
     }
   ],
@@ -285,9 +215,11 @@
     {
       "id": "goa",
       "meshName": "Book_Goa",
-      "title": "GOA",
+      "title": "Goa",
       "subtitle": "Monsoon Coastlines & Laterite Lanes",
-      "dates": "Volume I",
+      "dates": "Sep 2025",
+      "tags": ["Sep 2025", "Panaji & South Goa"],
+      "description": "Late-monsoon mornings along Fontainhas and quiet stretches of the southern coast. Shot between passing showers and low evening light.",
       "accentColor": "#596e7a",
       "days": [
         {
@@ -345,9 +277,11 @@
     {
       "id": "utah",
       "meshName": "Book_Utah",
-      "title": "UTAH",
+      "title": "Utah",
       "subtitle": "Red Rock Canyons & Desert Silence",
-      "dates": "Volume II",
+      "dates": "Oct 2024",
+      "tags": ["Oct 2024", "Zion & Moab"],
+      "description": "Long stretches of desert highway, red sandstone walls, and cold canyon mornings. A week spent chasing low autumn light across the Southwest.",
       "accentColor": "#616b59",
       "days": [
         {
@@ -399,9 +333,11 @@
     {
       "id": "new-york",
       "meshName": "Book_NewYork",
-      "title": "NEW YORK",
+      "title": "New York",
       "subtitle": "Steel Canyons, Steam & Street Frames",
-      "dates": "Volume III",
+      "dates": "Nov 2024",
+      "tags": ["Nov 2024", "Manhattan & Brooklyn"],
+      "description": "Walking downtown from early coffee runs to blue hour on the East River. Sharp afternoon shadows, cast-iron facades, and quiet corners between avenues.",
       "accentColor": "#8a8379",
       "days": [
         {
@@ -453,9 +389,11 @@
     {
       "id": "thailand",
       "meshName": "Book_Thailand",
-      "title": "THAILAND",
+      "title": "Thailand",
       "subtitle": "Lantern Markets & Limestone Bays",
-      "dates": "Volume IV",
+      "dates": "Jan 2025",
+      "tags": ["Jan 2025", "Chiang Mai & Krabi"],
+      "description": "From quiet temple alleys in the north to early boat crossings along the Andaman coast. Warm night markets, limestone cliffs, and humid dusk light.",
       "accentColor": "#595550",
       "days": [
         {
@@ -507,9 +445,11 @@
     {
       "id": "ladakh",
       "meshName": "Book_Ladakh",
-      "title": "LADAKH",
+      "title": "Ladakh",
       "subtitle": "High Passes, Monasteries & Thin Air",
-      "dates": "Volume V",
+      "dates": "Nov 2023",
+      "tags": ["Nov 2023", "Leh, Nubra & Pangong"],
+      "description": "High-altitude roads, whitewashed monasteries, and stark winter ridges above 3,500 meters. Thin air, crisp shadows, and stillness along the Indus valley.",
       "accentColor": "#876342",
       "days": [
         {
@@ -562,93 +502,66 @@
   "telescope": [
     {
       "id": "tele-01",
-      "title": "Evening Moonrise",
-      "coordinates": "Dusk Horizon",
-      "focalInfo": "600mm \u00b7 f/8",
-      "caption": "Captured through the refractor.",
-      "image": "./public/photos/telescope/tele-01.jpg"
+      "title": "Lunar Drift",
+      "video": "./public/videos/telescope121.mp4"
     },
     {
       "id": "tele-02",
-      "title": "Eclipse",
-      "coordinates": "Solar Eclipse",
-      "focalInfo": "900mm \u00b7 f/11",
-      "caption": "Captured through the refractor.",
+      "title": "Solar Eclipse",
       "image": "./public/photos/telescope/tele-02.jpg"
     },
     {
       "id": "tele-03",
-      "title": "Lunar Transit",
-      "coordinates": "Waxing Moon & Jet",
-      "focalInfo": "1200mm \u00b7 f/10",
-      "caption": "Captured through the refractor.",
-      "image": "./public/photos/telescope/tele-03.jpg"
+      "title": "ISS Solar Transit",
+      "image": "./public/photos/telescope/tele-01.jpg"
     },
     {
       "id": "tele-04",
+      "title": "Moon & Tower",
+      "video": "./public/videos/telescope131.mp4"
+    },
+    {
+      "id": "tele-05",
       "title": "Solar Transit",
-      "coordinates": "Solar Filter \u00b7 Jet",
-      "focalInfo": "1200mm \u00b7 f/11",
-      "caption": "Captured through the refractor.",
-      "image": "./public/photos/telescope/tele-04.jpg"
+      "image": "./public/photos/telescope/tele-04.jpg?v=2",
+      "align": "none"
+    },
+    {
+      "id": "tele-06",
+      "title": "Night Sky Passage",
+      "video": "./public/videos/telescope161.mp4"
     }
   ],
   "cameraHighlights": [
     {
       "id": "cam-01",
-      "title": "Coastal Dawn",
-      "filmSim": "CLASSIC CHROME",
-      "exif": "35mm \u00b7 f/2.8 \u00b7 1/500s \u00b7 ISO 200",
-      "image": ""
+      "title": "Utah Landscape",
+      "video": "./public/videos/utah-landscape.mp4?v=2"
     },
     {
       "id": "cam-02",
-      "title": "Desert Highway",
-      "filmSim": "CLASSIC CHROME",
-      "exif": "35mm \u00b7 f/5.6 \u00b7 1/1000s \u00b7 ISO 160",
-      "image": ""
+      "title": "Himachal Landscape",
+      "video": "./public/videos/himachal-landscape.mp4?v=2"
     },
     {
       "id": "cam-03",
-      "title": "SoHo Shadows",
-      "filmSim": "CLASSIC CHROME",
-      "exif": "35mm \u00b7 f/4.0 \u00b7 1/320s \u00b7 ISO 400",
-      "image": ""
+      "title": "Thailand",
+      "video": "./public/videos/thailand.mp4?v=2"
     },
     {
       "id": "cam-04",
-      "title": "Lantern Alley",
-      "filmSim": "CLASSIC CHROME",
-      "exif": "35mm \u00b7 f/2.0 \u00b7 1/125s \u00b7 ISO 1600",
-      "image": ""
+      "title": "USVI",
+      "video": "./public/videos/usvi.mp4?v=2"
     },
     {
       "id": "cam-05",
-      "title": "Mountain Pass",
-      "filmSim": "CLASSIC CHROME",
-      "exif": "35mm \u00b7 f/8.0 \u00b7 1/640s \u00b7 ISO 160",
-      "image": ""
+      "title": "2025 Recap",
+      "video": "./public/videos/2025-recap.mp4?v=2"
     },
     {
       "id": "cam-06",
-      "title": "Monsoon Pier",
-      "filmSim": "CLASSIC CHROME",
-      "exif": "35mm \u00b7 f/2.8 \u00b7 1/250s \u00b7 ISO 400",
-      "image": ""
-    },
-    {
-      "id": "cam-07",
-      "title": "Blue Hour Bridge",
-      "filmSim": "CLASSIC CHROME",
-      "exif": "35mm \u00b7 f/2.0 \u00b7 1/60s \u00b7 ISO 800",
-      "image": ""
-    },
-    {
-      "id": "cam-08",
-      "title": "Evening Studio",
-      "filmSim": "CLASSIC CHROME",
-      "exif": "35mm \u00b7 f/2.8 \u00b7 1/125s \u00b7 ISO 640",
-      "image": ""
+      "title": "Retro",
+      "video": "./public/videos/retro.mp4?v=2"
     }
   ]
 }

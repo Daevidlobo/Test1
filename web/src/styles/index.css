@@ -176,20 +176,20 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 48px;
+  padding: 24px 72px;
   background: rgba(12, 10, 8, 0.56);
 }
 
 .print-card-frame {
   position: relative;
   background: #f4f0e8;
-  padding: 20px 20px 28px 20px;
+  padding: 18px 18px 22px 18px;
   box-shadow: 0 36px 90px rgba(0, 0, 0, 0.65), 0 2px 6px rgba(0, 0, 0, 0.25);
-  max-width: min(76vw, 860px);
-  max-height: 82vh;
+  max-width: min(92vw, 1340px);
+  max-height: 92vh;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .print-image-slot {
@@ -201,20 +201,26 @@ body,
   overflow: hidden;
 }
 
+.print-image-slot.has-image {
+  background: transparent;
+}
+
 .print-image-slot.landscape {
-  width: min(68vw, 760px);
+  width: min(82vw, 1180px);
   aspect-ratio: 3 / 2;
 }
 
 .print-image-slot.portrait {
-  height: min(68vh, 660px);
+  height: min(76vh, 720px);
   aspect-ratio: 3 / 4;
 }
 
 .print-image-slot img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  width: auto;
+  height: auto;
+  max-width: min(86vw, 1280px);
+  max-height: 80vh;
+  object-fit: contain;
   display: block;
 }
 
@@ -344,11 +350,13 @@ body,
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.telescope-slide img {
+.telescope-slide img,
+.telescope-slide video {
   width: 100%;
   height: 100%;
   object-fit: cover;
   pointer-events: none;
+  display: block;
 }
 
 .telescope-blank-sky {
@@ -409,7 +417,7 @@ body,
   transform: scale(1.3);
 }
 
-/* Retro Camera Rear LCD Viewfinder Overlay (CLASSIC CHROME style) */
+/* Retro Camera Rear LCD Viewfinder Overlay (Realistic Rangefinder Hardware) */
 .camera-lcd-overlay {
   position: fixed;
   inset: 0;
@@ -420,25 +428,278 @@ body,
   background: radial-gradient(circle at 50% 48%, rgba(14, 12, 10, 0.72) 0%, rgba(8, 7, 6, 0.96) 58%, #040404 100%);
 }
 
-.camera-body-panel {
+.camera-hardware-wrap {
+  position: relative;
   pointer-events: auto;
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  filter: drop-shadow(0 44px 86px rgba(0, 0, 0, 0.85));
+}
+
+/* Protruding Top-Deck Dials & Hot Shoe */
+.camera-top-deck {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 38px;
+  height: 22px;
+  pointer-events: none;
+}
+
+.cam-deck-left,
+.cam-deck-right {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.cam-knurled-dial {
+  border-radius: 4px 4px 0 0;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.28) 0px,
+      rgba(255, 255, 255, 0.28) 2px,
+      rgba(32, 30, 28, 0.65) 2px,
+      rgba(32, 30, 28, 0.65) 4px
+    ),
+    linear-gradient(180deg, #dcd7cd 0%, #9b958b 55%, #6a655e 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-bottom: none;
+  box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.4), 0 -2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.cam-dial-sm {
+  width: 44px;
+  height: 11px;
+}
+
+.cam-dial-lg {
+  width: 64px;
+  height: 15px;
+}
+
+.cam-dial-md {
+  width: 46px;
+  height: 12px;
+}
+
+.cam-shutter-collar {
+  width: 28px;
+  height: 10px;
+  border-radius: 4px 4px 0 0;
+  background: linear-gradient(180deg, #c9c3b8 0%, #7d776e 100%);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  position: relative;
+}
+
+.cam-shutter-btn {
+  width: 16px;
+  height: 7px;
+  margin-top: -6px;
+  border-radius: 5px 5px 1px 1px;
+  background: linear-gradient(180deg, #ebe6dd 0%, #aba498 100%);
+  border: 1px solid rgba(214, 184, 137, 0.55);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.75);
+}
+
+.cam-hotshoe {
+  width: 78px;
+  height: 10px;
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(180deg, #b8b2a8 0%, #6e6961 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-bottom: none;
+  display: flex;
   align-items: center;
-  gap: 24px;
-  padding: 24px 28px;
-  border-radius: 18px;
-  background: linear-gradient(160deg, #252320 0%, #151412 100%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 36px 90px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  justify-content: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.cam-hotshoe-pin {
+  width: 16px;
+  height: 4px;
+  border-radius: 2px;
+  background: #2b2926;
+}
+
+/* Machined Metal Side Strap Lugs */
+.cam-strap-lug {
+  position: absolute;
+  top: 76px;
+  width: 9px;
+  height: 28px;
+  background: linear-gradient(180deg, #d7d1c6 0%, #8b857b 55%, #55504a 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.5), 0 4px 10px rgba(0, 0, 0, 0.55);
+  z-index: 1;
+}
+
+.cam-strap-lug.left {
+  left: -8px;
+  border-radius: 5px 0 0 5px;
+}
+
+.cam-strap-lug.right {
+  right: -8px;
+  border-radius: 0 5px 5px 0;
+}
+
+/* Main Rangefinder Chassis */
+.camera-body-panel {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #141312;
+  box-shadow:
+    0 36px 90px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -3px 8px rgba(0, 0, 0, 0.75);
+}
+
+/* Brushed Magnesium Silver Top Plate */
+.camera-top-plate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 28px 12px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.03) 0px,
+      rgba(255, 255, 255, 0.03) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, #4b4741 0%, #34312d 48%, #252320 100%);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.85);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.cam-evf-cluster {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.cam-evf-eyecup {
+  width: 62px;
+  height: 32px;
+  border-radius: 9px;
+  padding: 4px;
+  background: linear-gradient(160deg, #1d1c1a 0%, #0b0b0a 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.9),
+    0 2px 6px rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cam-evf-glass {
+  width: 100%;
+  height: 100%;
+  border-radius: 5px;
+  background:
+    radial-gradient(circle at 32% 30%, rgba(120, 195, 210, 0.28) 0%, rgba(110, 82, 165, 0.16) 35%, #07090d 72%),
+    #050608;
+  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.92);
+}
+
+.cam-status-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2c2a27;
+  border: 1px solid rgba(0, 0, 0, 0.8);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.85);
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.cam-status-led.is-playing {
+  background: #6ee097;
+  box-shadow: 0 0 8px rgba(110, 224, 151, 0.85), inset 0 1px 1px rgba(255, 255, 255, 0.6);
+}
+
+.cam-status-led.is-buffering {
+  background: #e7b763;
+  box-shadow: 0 0 8px rgba(231, 183, 99, 0.85);
+  animation: camLedPulse 0.9s ease-in-out infinite;
+}
+
+@keyframes camLedPulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+.cam-top-engraving {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.26em;
+  color: rgba(238, 232, 222, 0.42);
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.75);
+}
+
+.cam-rear-dial {
+  width: 54px;
+  height: 12px;
+  border-radius: 4px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.16) 0px,
+      rgba(255, 255, 255, 0.16) 2px,
+      rgba(12, 11, 10, 0.85) 2px,
+      rgba(12, 11, 10, 0.85) 5px
+    );
+  border: 1px solid rgba(0, 0, 0, 0.85);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* Pebbled Black Vulcanite Leatherette Rear Deck */
+.camera-leather-deck {
+  display: flex;
+  align-items: stretch;
+  gap: 28px;
+  padding: 24px 30px 26px;
+  background-color: #161514;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 0),
+    radial-gradient(rgba(0, 0, 0, 0.55) 1px, transparent 0),
+    linear-gradient(160deg, #1f1e1c 0%, #121110 100%);
+  background-size: 6px 6px, 6px 6px, 100% 100%;
+  background-position: 0 0, 3px 3px, 0 0;
+}
+
+/* Recessed Matte-Black LCD Bezel */
+.camera-lcd-bezel {
+  padding: 9px;
+  border-radius: 19px;
+  background: linear-gradient(155deg, #0b0b0c 0%, #1b1a19 100%);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow:
+    inset 0 3px 10px rgba(0, 0, 0, 0.92),
+    0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .camera-lcd-screen {
   position: relative;
-  width: min(52vw, 480px);
+  width: min(60vw, 556px);
   aspect-ratio: 3 / 2;
-  background: #0d0e0f;
-  border-radius: 6px;
-  border: 6px solid #0b0b0c;
+  background: #060708;
+  border-radius: 14px;
   overflow: hidden;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
   display: flex;
@@ -446,91 +707,167 @@ body,
   justify-content: center;
 }
 
-.camera-lcd-screen img {
+.camera-lcd-screen img,
+.camera-lcd-screen video {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
+  background: #000;
 }
 
-.camera-lcd-hud-top {
-  position: absolute;
-  top: 12px;
-  left: 14px;
-  right: 14px;
-  display: flex;
-  justify-content: space-between;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  color: rgba(246, 242, 232, 0.92);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+.camera-lcd-screen video {
+  cursor: pointer;
 }
 
-.camera-lcd-hud-bottom {
-  position: absolute;
-  bottom: 12px;
-  left: 14px;
-  right: 14px;
-  display: flex;
-  justify-content: space-between;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  color: rgba(214, 184, 137, 0.9);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
-}
-
+/* Right-Side Ergonomic Grip & Machined Controls */
 .camera-dpad-col {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  justify-content: space-between;
+  padding: 4px 2px;
+  min-width: 148px;
+}
+
+.cam-thumb-grip {
+  width: 118px;
+  height: 22px;
+  border-radius: 11px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.06) 0px,
+      rgba(255, 255, 255, 0.06) 2px,
+      rgba(0, 0, 0, 0.45) 2px,
+      rgba(0, 0, 0, 0.45) 5px
+    ),
+    linear-gradient(180deg, #2d2b28 0%, #171614 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.camera-controls-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
 }
 
 .camera-dpad {
-  display: grid;
-  grid-template-columns: repeat(3, 34px);
-  grid-template-rows: repeat(3, 34px);
-  gap: 4px;
+  display: flex;
   align-items: center;
-  justify-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #0d0c0b 0%, #1a1917 100%);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 .dpad-btn {
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  background: #1b1a18;
-  color: rgba(243, 239, 231, 0.85);
+  background: radial-gradient(circle at 35% 30%, #2f2d2a 0%, #191816 70%, #11100f 100%);
+  color: rgba(243, 239, 231, 0.86);
+  font-size: 13px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background 0.15s ease, transform 0.12s ease;
+  box-shadow:
+    0 3px 6px rgba(0, 0, 0, 0.65),
+    inset 0 1px 1px rgba(255, 255, 255, 0.16);
+  transition: background 0.15s ease, transform 0.12s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .dpad-btn:hover {
-  background: #2f2c27;
+  background: radial-gradient(circle at 35% 30%, #3d3933 0%, #22201d 75%);
   color: var(--warm-gold);
+  border-color: rgba(214, 184, 137, 0.35);
 }
 
 .dpad-btn:active {
-  transform: scale(0.92);
+  transform: translateY(1px) scale(0.94);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.8);
 }
 
 .dpad-center {
-  width: 28px;
-  height: 28px;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
-  background: #111;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 8px;
-  color: rgba(243, 239, 231, 0.5);
+  background: radial-gradient(circle at 35% 28%, #34312d 0%, #171614 72%, #0e0d0c 100%);
+  border: 1.5px solid rgba(214, 184, 137, 0.32);
+  color: rgba(246, 242, 234, 0.94);
   display: flex;
   align-items: center;
   justify-content: center;
+  cursor: pointer;
+  box-shadow:
+    0 4px 10px rgba(0, 0, 0, 0.72),
+    inset 0 1px 2px rgba(255, 255, 255, 0.18);
+  transition: background 0.15s ease, transform 0.12s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.dpad-center:hover {
+  background: radial-gradient(circle at 35% 28%, #443f38 0%, #22201d 75%);
+  color: var(--warm-gold);
+  border-color: rgba(214, 184, 137, 0.65);
+}
+
+.dpad-center:active {
+  transform: translateY(1px) scale(0.94);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+.cam-reel-dots {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.cam-reel-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(243, 239, 231, 0.2);
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.cam-reel-dot:hover {
+  background: rgba(243, 239, 231, 0.55);
+}
+
+.cam-reel-dot.active {
+  background: var(--warm-gold);
+  transform: scale(1.25);
+  box-shadow: 0 0 6px rgba(214, 184, 137, 0.65);
+}
+
+.cam-deck-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.2em;
+  color: rgba(243, 239, 231, 0.38);
+}
+
+.cam-speaker-grille {
+  display: flex;
+  gap: 5px;
+  opacity: 0.45;
+}
+
+.cam-speaker-grille span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #080808;
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.95), 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 /* Full-screen 2D Editorial Trip Album Overlay */
@@ -708,6 +1045,196 @@ body,
   justify-content: center;
   gap: 18px;
   padding: 40px;
+}
+
+/* Option A: Hero Editorial Bento Grid (Photo-Only, Zero Text) */
+.bento-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: #f4f0e8;
+  overflow-y: auto;
+  padding: 44px 44px 72px;
+}
+
+.bento-close-btn {
+  position: fixed;
+  top: 22px;
+  right: 24px;
+  z-index: 70;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid rgba(31, 28, 24, 0.14);
+  background: rgba(244, 240, 232, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #1f1c18;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(31, 28, 24, 0.12);
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.bento-close-btn:hover {
+  transform: scale(1.06);
+  background: #ffffff;
+}
+
+.bento-masthead {
+  max-width: 1180px;
+  margin: 0 auto 36px;
+  padding: 20px 0 30px;
+  border-bottom: 1px solid rgba(31, 28, 24, 0.11);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 420px);
+  gap: 32px;
+  align-items: end;
+}
+
+.bento-title {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: clamp(56px, 7.2vw, 94px);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 0.92;
+  color: #1f1c18;
+}
+
+.bento-meta-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 4px;
+}
+
+.bento-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bento-tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #5d554b;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(31, 28, 24, 0.15);
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.bento-desc {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
+  line-height: 1.62;
+  color: #4f4840;
+  font-weight: 400;
+}
+
+.bento-grid {
+  max-width: 1180px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 235px;
+  gap: 14px;
+  grid-auto-flow: dense;
+}
+
+.bento-tile {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  background: linear-gradient(145deg, #eae4d9 0%, #ded7ca 100%);
+  cursor: pointer;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
+}
+
+.bento-tile:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 18px 36px rgba(31, 28, 24, 0.14);
+}
+
+.bento-tile.bento-hero {
+  grid-column: span 2;
+  grid-row: span 2;
+}
+
+.bento-tile.bento-wide {
+  grid-column: span 2;
+  grid-row: span 1;
+}
+
+.bento-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bento-tile:hover img {
+  transform: scale(1.03);
+}
+
+.bento-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: rgba(14, 12, 10, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+}
+
+.bento-lightbox-frame {
+  position: relative;
+  max-width: 86vw;
+  max-height: 86vh;
+  border-radius: 14px;
+  overflow: hidden;
+  background: linear-gradient(145deg, #eae4d9 0%, #ded7ca 100%);
+  box-shadow: 0 36px 96px rgba(0, 0, 0, 0.65);
+}
+
+.bento-lightbox-frame img {
+  max-width: 86vw;
+  max-height: 86vh;
+  width: auto;
+  height: auto;
+  display: block;
+  object-fit: contain;
+}
+
+.bento-lightbox-blank {
+  width: min(68vw, 720px);
+  aspect-ratio: 3 / 2;
+}
+
+@media (max-width: 768px) {
+  .bento-overlay {
+    padding: 20px 16px 48px;
+  }
+  .bento-masthead {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    margin-bottom: 24px;
+    padding: 12px 0 22px;
+  }
+  .bento-grid {
+    grid-template-columns: repeat(2, 1fr);
+    grid-auto-rows: 170px;
+    gap: 10px;
+  }
 }
 
 @keyframes fadeInScale {

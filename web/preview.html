@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./src/styles/index.css?v=3" />
+    <link rel="stylesheet" href="./src/styles/index.css?v=12" />
     <script type="importmap">
       {
         "imports": {
@@ -59,7 +59,7 @@
       const loadingLabel = document.getElementById('loading-label');
       const overlayRoot = document.getElementById('overlay-root');
 
-      const config = await fetch('./src/data/gallery.json?v=3').then((r) => r.json());
+      const config = await fetch('./src/data/gallery.json?v=10').then((r) => r.json());
 
       // Three.js Renderer & Scene
       const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -77,7 +77,10 @@
 
       // Subtle studio IBL for realistic brass, lens, and leaf sheen without washing out contrast
       const pmrem = new THREE.PMREMGenerator(renderer);
-      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      const roomEnv = new RoomEnvironment();
+      scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
+      roomEnv.dispose();
+      pmrem.dispose();
       scene.environmentIntensity = 0.32;
 
       const camera = new THREE.PerspectiveCamera(27.1, window.innerWidth / window.innerHeight, 0.05, 30);
@@ -125,6 +128,72 @@
       let telePivot = null;
       let telePivotRestRot = null;
       let roomRoot = null;
+      const interactiveRoomMeshes = [];
+      let interactiveTargets = [];
+      let overlayRenderPaused = false;
+      let pauseRenderTimer = null;
+      const _tmpVec = new THREE.Vector3();
+      const _cornerVecs = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+      const monsteraWindUniforms = { uWindTime: { value: 0 }, uMinY: { value: 0 }, uHeight: { value: 1 } };
+
+      function patchMonsteraBreeze(rootObj) {
+        if (!rootObj) return;
+        const foliageMeshes = [];
+        const combinedBox = new THREE.Box3();
+        rootObj.traverse((obj) => {
+          if (!obj.isMesh) return;
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          if (!mats.some((m) => m && /leaf|foliage/i.test(m.name)) && obj.name !== 'Object_8') return;
+          foliageMeshes.push(obj);
+          combinedBox.expandByObject(obj);
+        });
+        if (!foliageMeshes.length || combinedBox.isEmpty()) return;
+
+        const boxSize = new THREE.Vector3();
+        combinedBox.getSize(boxSize);
+        monsteraWindUniforms.uMinY.value = combinedBox.min.y;
+        monsteraWindUniforms.uHeight.value = Math.max(boxSize.y, 0.12);
+
+        foliageMeshes.forEach((obj) => {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => {
+            if (!m || m.userData._windPatched) return;
+            m.userData._windPatched = true;
+            m.customProgramCacheKey = () => 'monstera-breeze-only-v1';
+            m.onBeforeCompile = (shader) => {
+              shader.uniforms.uWindTime = monsteraWindUniforms.uWindTime;
+              shader.uniforms.uMinY = monsteraWindUniforms.uMinY;
+              shader.uniforms.uHeight = monsteraWindUniforms.uHeight;
+              shader.vertexShader = shader.vertexShader
+                .replace(
+                  '#include <common>',
+                  `#include <common>
+                  uniform float uWindTime;
+                  uniform float uMinY;
+                  uniform float uHeight;`
+                )
+                .replace(
+                  '#include <project_vertex>',
+                  `vec4 mvPosition = vec4( transformed, 1.0 );
+                  #ifdef USE_INSTANCING
+                    mvPosition = instanceMatrix * mvPosition;
+                  #endif
+                  vec4 wpWind = modelMatrix * mvPosition;
+                  float hWind = clamp((wpWind.y - uMinY) / max(uHeight, 0.01), 0.0, 1.0);
+                  float bendWind = hWind * hWind;
+                  float phaseWind = wpWind.x * 4.2 + wpWind.z * 3.6 + wpWind.y * 1.8;
+                  float gustWind = sin(uWindTime * 0.72 + phaseWind) * 0.65 + sin(uWindTime * 1.38 + phaseWind * 1.7) * 0.35;
+                  wpWind.x += gustWind * 0.014 * bendWind;
+                  wpWind.z += cos(uWindTime * 0.58 + phaseWind * 1.3) * 0.009 * bendWind;
+                  wpWind.y += sin(uWindTime * 1.10 + phaseWind * 2.1) * 0.0025 * bendWind;
+                  mvPosition = viewMatrix * wpWind;
+                  gl_Position = projectionMatrix * mvPosition;`
+                );
+            };
+            m.needsUpdate = true;
+          });
+        });
+      }
 
       // Load Draco-compressed room.glb
       const dracoLoader = new DRACOLoader();
@@ -134,7 +203,7 @@
 
       const maxAniso = renderer.capabilities.getMaxAnisotropy();
       gltfLoader.load(
-        './public/models/room.glb?v=16',
+        './public/models/room.glb?v=18',
         (gltf) => {
           roomRoot = gltf.scene;
           roomRoot.traverse((obj) => {
@@ -149,6 +218,15 @@
                 if (m.roughnessMap) m.roughnessMap.anisotropy = maxAniso;
                 if (obj.name === 'Room_Wall') m.color.set('#fffcf2');
               });
+              // Collect only interactive room meshes for fast targeted raycasting
+              let cur = obj;
+              while (cur) {
+                if (BOOK_MESH_TO_ALBUM[cur.name] || cur.name === 'Prop_Telescope' || cur.name === 'Prop_Camera') {
+                  interactiveRoomMeshes.push(obj);
+                  break;
+                }
+                cur = cur.parent;
+              }
             }
             if (BOOK_MESH_TO_ALBUM[obj.name]) {
               bookRestPos[obj.name] = obj.position.clone();
@@ -162,6 +240,12 @@
               telePivotRestRot = obj.rotation.clone();
             }
           });
+          interactiveTargets = [...printClickMeshes, ...interactiveRoomMeshes];
+          roomRoot.updateMatrixWorld(true);
+
+          // Light ambient breeze on foreground Monstera leaves only (shelf plant stays static)
+          patchMonsteraBreeze(roomRoot.getObjectByName('Prop_Monstera'));
+
           scene.add(roomRoot);
           loadingBar.style.width = '100%';
           setTimeout(() => loadingVeil.classList.add('hidden'), 260);
@@ -250,6 +334,12 @@
       const strings = [];
       const prints = [];
       const printClickMeshes = [];
+      // Shared geometries across all 35 hanging prints (zero visual change, far fewer GPU buffers)
+      const geoPaperLand = new THREE.BoxGeometry(0.126, 0.094, 0.0014);
+      const geoPaperPort = new THREE.BoxGeometry(0.094, 0.124, 0.0014);
+      const geoInnerLand = new THREE.PlaneGeometry(0.126 - 0.012, 0.094 - 0.015);
+      const geoInnerPort = new THREE.PlaneGeometry(0.094 - 0.012, 0.124 - 0.015);
+      const geoPin = new THREE.BoxGeometry(0.008, 0.026, 0.009);
       let pCounter = 0;
 
       for (let c = 0; c < 9; c++) {
@@ -289,7 +379,7 @@
           pGroup.position.set(cx, pivotY, 0.026);
           pGroup.rotation.z = restTiltZ;
 
-          const paper = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.0014), matPaper);
+          const paper = new THREE.Mesh(isLand ? geoPaperLand : geoPaperPort, matPaper);
           paper.position.set(0, -h / 2, 0);
           paper.castShadow = true;
           paper.receiveShadow = true;
@@ -298,16 +388,21 @@
           printClickMeshes.push(paper);
 
           let innerMat = matBlank;
+          let thumbTex = null;
+          let thumbUrl = '';
           if (fav.image) {
-            const tex = texLoader.load(fav.image);
-            tex.colorSpace = THREE.SRGBColorSpace;
-            innerMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62 });
+            thumbUrl = fav.image.includes('/photos/wall/')
+              ? fav.image.replace('/photos/wall/', '/photos/wall-thumbs/')
+              : fav.image;
+            thumbTex = texLoader.load(thumbUrl);
+            thumbTex.colorSpace = THREE.SRGBColorSpace;
+            innerMat = new THREE.MeshStandardMaterial({ map: thumbTex, roughness: 0.62 });
           }
-          const inner = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.012, h - 0.015), innerMat);
+          const inner = new THREE.Mesh(isLand ? geoInnerLand : geoInnerPort, innerMat);
           inner.position.set(0, -h / 2 + 0.001, 0.0009);
           pGroup.add(inner);
 
-          const pin = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.026, 0.009), matPin);
+          const pin = new THREE.Mesh(geoPin, matPin);
           pin.position.set(0, 0.005, 0.002);
           pin.castShadow = true;
           pGroup.add(pin);
@@ -324,6 +419,11 @@
             z: 0.026,
             restTiltZ,
             group: pGroup,
+            thumbTex,
+            thumbUrl,
+            stiffScale: 0.84 + rng() * 0.34,
+            dampScale: 0.86 + rng() * 0.28,
+            phase: rng() * Math.PI * 2,
             rotX: 0,
             rotY: 0,
             rotZ: restTiltZ,
@@ -334,6 +434,7 @@
           pCounter++;
         }
       }
+      interactiveTargets = [...printClickMeshes, ...interactiveRoomMeshes];
 
       // Cursor raycasting & wake physics (NO camera parallax!)
       const raycaster = new THREE.Raycaster();
@@ -407,10 +508,10 @@
         return null;
       }
 
-      window.addEventListener('pointermove', (e) => {
+      let pointerDirty = false;
+      function processPointerHover() {
+        pointerDirty = false;
         if (activeMode.type !== 'room') return;
-        pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-        pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
         raycaster.setFromCamera(pointer, camera);
 
         // 1. Cursor wake on hanging wall
@@ -431,9 +532,9 @@
           cursor.active = false;
         }
 
-        // 2. Interactive hover checks
-        const targets = roomRoot ? [...printClickMeshes, roomRoot] : printClickMeshes;
-        const hits = raycaster.intersectObjects(targets, true);
+
+        // 2. Targeted interactive hover checks (only clickable props & prints)
+        const hits = raycaster.intersectObjects(interactiveTargets, false);
         let found = null;
         for (const h of hits) {
           found = resolveTarget(h.object);
@@ -449,7 +550,14 @@
           setHoveredBook(null);
           setHoveredProp(null);
         }
-      });
+      }
+
+      window.addEventListener('pointermove', (e) => {
+        if (activeMode.type !== 'room') return;
+        pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+        pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        pointerDirty = true;
+      }, { passive: true });
 
       renderer.domElement.addEventListener('click', (e) => {
         if (activeMode.type !== 'room') return;
@@ -457,8 +565,7 @@
         pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
         raycaster.setFromCamera(pointer, camera);
 
-        const targets = roomRoot ? [...printClickMeshes, roomRoot] : printClickMeshes;
-        const hits = raycaster.intersectObjects(targets, true);
+        const hits = raycaster.intersectObjects(interactiveTargets, false);
         for (const h of hits) {
           const found = resolveTarget(h.object);
           if (found) {
@@ -501,44 +608,84 @@
         }
       }
 
-      function getPrintScreenDelta(idx) {
-        const p = prints[idx];
-        if (!p) return { dx: 0, dy: 0, rotDeg: 0 };
-        const worldPos = new THREE.Vector3(p.group.position.x, p.group.position.y - p.h * 0.5, p.group.position.z);
-        worldPos.project(camera);
-        const sx = (worldPos.x * 0.5 + 0.5) * window.innerWidth;
-        const sy = (-worldPos.y * 0.5 + 0.5) * window.innerHeight;
-        return {
-          dx: sx - window.innerWidth * 0.5,
-          dy: sy - window.innerHeight * 0.5,
-          rotDeg: -THREE.MathUtils.radToDeg(p.rotZ || 0),
-        };
+      function resumeRenderLoop() {
+        if (pauseRenderTimer) { clearTimeout(pauseRenderTimer); pauseRenderTimer = null; }
+        if (overlayRenderPaused) {
+          overlayRenderPaused = false;
+          clock.getDelta();
+        }
       }
 
+      function scheduleRenderPause(expectedModeType, delayMs) {
+        if (pauseRenderTimer) clearTimeout(pauseRenderTimer);
+        pauseRenderTimer = setTimeout(() => {
+          pauseRenderTimer = null;
+          if (activeMode.type === expectedModeType) {
+            overlayRenderPaused = true;
+          }
+        }, delayMs);
+      }
+
+      function getPrintScreenRect(idx) {
+        const p = prints[idx];
+        if (!p) return { cx: window.innerWidth * 0.5, cy: window.innerHeight * 0.5, wPx: 80, hPx: 80, rotDeg: 0 };
+        p.group.updateMatrixWorld(true);
+        const hw = p.w * 0.5;
+        _cornerVecs[0].set(-hw, 0, 0).applyMatrix4(p.group.matrixWorld).project(camera);
+        _cornerVecs[1].set(hw, 0, 0).applyMatrix4(p.group.matrixWorld).project(camera);
+        _cornerVecs[2].set(-hw, -p.h, 0).applyMatrix4(p.group.matrixWorld).project(camera);
+        _cornerVecs[3].set(hw, -p.h, 0).applyMatrix4(p.group.matrixWorld).project(camera);
+
+        const pts = _cornerVecs.map((v) => ({
+          x: (v.x * 0.5 + 0.5) * window.innerWidth,
+          y: (-v.y * 0.5 + 0.5) * window.innerHeight,
+        }));
+        const cx = (pts[0].x + pts[1].x + pts[2].x + pts[3].x) * 0.25;
+        const cy = (pts[0].y + pts[1].y + pts[2].y + pts[3].y) * 0.25;
+        const wPx = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const hPx = Math.hypot(pts[2].x - pts[0].x, pts[2].y - pts[0].y);
+        const rotDeg = THREE.MathUtils.radToDeg(Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x));
+        return { cx, cy, wPx: Math.max(wPx, 24), hPx: Math.max(hPx, 24), rotDeg };
+      }
+
+      let printLoadToken = 0;
       let isClosing = false;
       function closeToRoom() {
         if (isClosing) return;
+        resumeRenderLoop();
         const prevMode = activeMode;
         if (prevMode.type === 'print') {
           isClosing = true;
+          printLoadToken++;
           const card = document.getElementById('print-card');
           const bg = document.getElementById('print-bg');
-          const { dx, dy, rotDeg } = getPrintScreenDelta(prevMode.index);
+          const targetIdx = prevMode.index;
+          const wallRect = getPrintScreenRect(targetIdx);
           stageEl.className = 'canvas-stage';
-          if (bg) gsap.to(bg, { opacity: 0, duration: 0.34, ease: 'power2.inOut' });
-          overlayRoot.querySelectorAll('.hud-close-btn, .nav-arrow-btn').forEach((el) => gsap.to(el, { opacity: 0, duration: 0.2 }));
+          if (bg) gsap.to(bg, { opacity: 0, duration: 0.38, ease: 'power2.inOut' });
+          overlayRoot.querySelectorAll('.hud-close-btn, .nav-arrow-btn').forEach((el) => gsap.to(el, { opacity: 0, duration: 0.18 }));
           if (card) {
+            const cardRect = card.getBoundingClientRect();
+            const curCx = cardRect.left + cardRect.width * 0.5;
+            const curCy = cardRect.top + cardRect.height * 0.5;
+            const endScale = THREE.MathUtils.clamp(Math.min(wallRect.wPx / Math.max(cardRect.width, 1), wallRect.hPx / Math.max(cardRect.height, 1)), 0.05, 0.9);
             gsap.to(card, {
-              x: dx,
-              y: dy,
-              scale: 0.16,
-              rotation: rotDeg,
-              opacity: 0.3,
-              duration: 0.36,
-              ease: 'power2.inOut',
+              x: wallRect.cx - curCx,
+              y: wallRect.cy - curCy,
+              scale: endScale,
+              rotation: wallRect.rotDeg,
+              opacity: 0.96,
+              duration: 0.42,
+              ease: 'power3.inOut',
               onComplete: () => {
                 activeMode = { type: 'room' };
                 overlayRoot.innerHTML = '';
+                const p = prints[targetIdx];
+                if (p) {
+                  p.group.visible = true;
+                  p.velX += 0.52;
+                  p.velZ += 0.24;
+                }
                 isClosing = false;
               },
             });
@@ -548,6 +695,7 @@
         } else if (prevMode.type === 'telescope') {
           isClosing = true;
           if (teleTimeline) { teleTimeline.kill(); teleTimeline = null; }
+          stopTelescopeMedia();
           const bg = document.getElementById('tele-bg');
           const housing = document.getElementById('tele-housing');
           const cap = document.getElementById('tele-cap');
@@ -586,6 +734,7 @@
         } else if (prevMode.type === 'camera') {
           isClosing = true;
           if (camTimeline) { camTimeline.kill(); camTimeline = null; }
+          stopCameraVideo();
           const bg = document.getElementById('cam-bg');
           const panel = document.getElementById('cam-panel');
           stageEl.className = 'canvas-stage';
@@ -616,42 +765,89 @@
         animateCamera(HERO_POS, HERO_TARGET, false, 27.1, 0.95);
       }
 
-      // 1. Hanging Print Lightbox (smooth grow-from-wall animation!)
+      // 1. Hanging Print Lightbox (exact FLIP grow-from-wall + instant-thumb to 2560px HQ swap)
       function openPrint(idx, fromWall = true) {
         activeMode = { type: 'print', index: idx };
         stageEl.className = 'canvas-stage deep-dimmed';
         renderPrintOverlay(idx, fromWall);
+        scheduleRenderPause('print', 650);
+      }
+
+      function getPrintTargetSize(idx, cur) {
+        const maxW = Math.min(window.innerWidth * 0.86, 1280);
+        const maxH = window.innerHeight * 0.80;
+        const p = prints[idx];
+        let aspect = cur.orientation === 'portrait' ? 3 / 4 : 3 / 2;
+        const texImg = p && p.thumbTex && p.thumbTex.image;
+        if (texImg && texImg.naturalWidth > 0 && texImg.naturalHeight > 0) {
+          aspect = texImg.naturalWidth / texImg.naturalHeight;
+        }
+        let w = maxW;
+        let h = w / aspect;
+        if (h > maxH) {
+          h = maxH;
+          w = h * aspect;
+        }
+        return { w: Math.round(w), h: Math.round(h) };
       }
 
       function renderPrintOverlay(idx, fromWall = false, slideDir = 0) {
         const cur = config.favorites[idx];
+        const p = prints[idx];
+        const token = ++printLoadToken;
+        const thumbUrl = (p && p.thumbUrl) || cur.image || '';
+        const hqUrl = cur.image ? `${cur.image}${cur.image.includes('?') ? '&' : '?'}v=2` : '';
+        const targetDim = cur.image ? getPrintTargetSize(idx, cur) : null;
+        const imgStyle = targetDim ? `width:${targetDim.w}px;height:${targetDim.h}px;object-fit:cover;` : '';
+
         overlayRoot.innerHTML = `
           <button class="hud-close-btn" id="btn-close">✕ <span>Close</span></button>
           <button class="nav-arrow-btn left" id="btn-prev">‹</button>
           <button class="nav-arrow-btn right" id="btn-next">›</button>
           <div class="print-overlay" id="print-bg">
             <div class="print-card-frame" id="print-card">
-              <div class="print-image-slot ${cur.orientation}">
-                ${cur.image ? `<img src="${cur.image}" alt="${cur.title}" />` : `<div class="blank-slot-mark"><span>${cur.title}</span><span style="opacity:0.65;font-size:10px">Set image path in src/data/gallery.json</span></div>`}
+              <div class="print-image-slot ${cur.image ? 'has-image' : cur.orientation}">
+                ${cur.image ? `<img id="print-img" src="${thumbUrl}" alt="${cur.title}" style="${imgStyle}" />` : `<div class="blank-slot-mark"><span>${cur.title}</span><span style="opacity:0.65;font-size:10px">Set image path in src/data/gallery.json</span></div>`}
               </div>
               <div class="print-meta-row">
-                <span class="print-meta-title">${cur.title}</span>
-                <span class="print-meta-sub">${cur.location} · ${idx + 1} / ${config.favorites.length}</span>
+                <span class="print-meta-title">${cur.title || ''}</span>
               </div>
             </div>
           </div>
         `;
+
+        // Upgrade seamlessly from cached wall thumbnail to crisp 2560px HQ image once decoded
+        if (hqUrl && hqUrl !== thumbUrl) {
+          const hqLoader = new Image();
+          hqLoader.decoding = 'async';
+          hqLoader.src = hqUrl;
+          const applyHq = () => {
+            if (token !== printLoadToken || activeMode.type !== 'print') return;
+            const imgEl = document.getElementById('print-img');
+            if (imgEl) imgEl.src = hqUrl;
+          };
+          if (typeof hqLoader.decode === 'function') {
+            hqLoader.decode().then(applyHq).catch(() => { hqLoader.onload = applyHq; });
+          } else {
+            hqLoader.onload = applyHq;
+          }
+        }
+
         const card = document.getElementById('print-card');
         const bg = document.getElementById('print-bg');
         if (fromWall && card && bg) {
-          const { dx, dy, rotDeg } = getPrintScreenDelta(idx);
+          const wallRect = getPrintScreenRect(idx);
+          const cardRect = card.getBoundingClientRect();
+          const dx = wallRect.cx - (cardRect.left + cardRect.width * 0.5);
+          const dy = wallRect.cy - (cardRect.top + cardRect.height * 0.5);
+          const startScale = THREE.MathUtils.clamp(Math.min(wallRect.wPx / Math.max(cardRect.width, 1), wallRect.hPx / Math.max(cardRect.height, 1)), 0.05, 0.9);
           gsap.fromTo(bg, { opacity: 0 }, { opacity: 1, duration: 0.42, ease: 'power2.out' });
           gsap.fromTo(
             card,
-            { x: dx, y: dy, scale: 0.16, rotation: rotDeg, opacity: 0.55 },
-            { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1, duration: 0.58, ease: 'power3.out' }
+            { x: dx, y: dy, scale: startScale, rotation: wallRect.rotDeg, opacity: 0.96 },
+            { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1, duration: 0.54, ease: 'power3.out' }
           );
-          gsap.fromTo(overlayRoot.querySelectorAll('.hud-close-btn, .nav-arrow-btn'), { opacity: 0 }, { opacity: 1, duration: 0.35, delay: 0.2 });
+          gsap.fromTo(overlayRoot.querySelectorAll('.hud-close-btn, .nav-arrow-btn'), { opacity: 0 }, { opacity: 1, duration: 0.32, delay: 0.18 });
         } else if (card && slideDir !== 0) {
           gsap.fromTo(card, { x: slideDir * 44, opacity: 0.25, scale: 0.96 }, { x: 0, opacity: 1, scale: 1, duration: 0.32, ease: 'power2.out' });
         }
@@ -673,8 +869,24 @@
       // 2. Immersive Telescope Zoom + Swivel Eyepiece Toward Viewer + Circular Viewfinder
       let teleIdx = 0;
       let teleTimeline = null;
+      let teleAutoTimer = null;
+
+      function stopTelescopeMedia() {
+        if (teleAutoTimer) { clearTimeout(teleAutoTimer); teleAutoTimer = null; }
+        const vid = document.getElementById('tele-video');
+        if (vid) {
+          try {
+            vid.pause();
+            vid.removeAttribute('src');
+            vid.load();
+          } catch (_) {}
+        }
+      }
+
       function openTelescope() {
+        resumeRenderLoop();
         activeMode = { type: 'telescope' };
+        teleIdx = 0;
         if (teleTimeline) { teleTimeline.kill(); teleTimeline = null; }
 
         const pivotPos = new THREE.Vector3(-0.785, 0.936, 0.52);
@@ -715,12 +927,122 @@
           if (activeMode.type !== 'telescope') return;
           stageEl.className = 'canvas-stage deep-dimmed';
           renderTelescopeOverlay(true);
+          scheduleRenderPause('telescope', 600);
         }, null, 1.06);
       }
 
+      const teleAlignCache = {};
+      const teleAlignCanvas = document.createElement('canvas');
+      teleAlignCanvas.width = 160;
+      teleAlignCanvas.height = 160;
+      const teleAlignCtx = teleAlignCanvas.getContext('2d', { willReadFrequently: true });
+
+      function computeEyepieceTransform(mediaEl, cacheKey) {
+        if (teleAlignCache[cacheKey] !== undefined) return teleAlignCache[cacheKey];
+        const natW = mediaEl.videoWidth || mediaEl.naturalWidth || 0;
+        const natH = mediaEl.videoHeight || mediaEl.naturalHeight || 0;
+        if (!natW || !natH || !teleAlignCtx) return 'none';
+
+        const N = 160;
+        const S = Math.min(natW, natH);
+        const sx = (natW - S) * 0.5;
+        const sy = (natH - S) * 0.5;
+        try {
+          teleAlignCtx.clearRect(0, 0, N, N);
+          teleAlignCtx.drawImage(mediaEl, sx, sy, S, S, 0, 0, N, N);
+          const { data } = teleAlignCtx.getImageData(0, 0, N, N);
+
+          const maxRGB = (x, y) => {
+            const p = (y * N + x) * 4;
+            return Math.max(data[p], data[p + 1], data[p + 2]);
+          };
+
+          // Check 4 corners: if corners aren't dark, this shot is full-frame (e.g. ISS Solar Transit)
+          const cornerMax = Math.max(
+            maxRGB(3, 3),
+            maxRGB(N - 4, 3),
+            maxRGB(3, N - 4),
+            maxRGB(N - 4, N - 4)
+          );
+          if (cornerMax > 28) {
+            teleAlignCache[cacheKey] = 'none';
+            return 'none';
+          }
+
+          const thr = Math.max(11, cornerMax + 7);
+          const rowCounts = new Int32Array(N);
+          const colCounts = new Int32Array(N);
+          for (let y = 0; y < N; y++) {
+            const rowOff = y * N * 4;
+            for (let x = 0; x < N; x++) {
+              const p = rowOff + x * 4;
+              const v = data[p] > data[p + 1] ? (data[p] > data[p + 2] ? data[p] : data[p + 2]) : (data[p + 1] > data[p + 2] ? data[p + 1] : data[p + 2]);
+              if (v > thr) {
+                rowCounts[y]++;
+                colCounts[x]++;
+              }
+            }
+          }
+
+          let minX = N, maxX = -1, minY = N, maxY = -1;
+          for (let x = 0; x < N; x++) {
+            if (colCounts[x] >= 4) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+            }
+          }
+          for (let y = 0; y < N; y++) {
+            if (rowCounts[y] >= 4) {
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+
+          if (maxX <= minX || maxY <= minY) {
+            teleAlignCache[cacheKey] = 'none';
+            return 'none';
+          }
+
+          const cx = (minX + maxX) * 0.5 / N;
+          const cy = (minY + maxY) * 0.5 / N;
+          const rx = (maxX - minX) * 0.5 / N;
+          const ry = (maxY - minY) * 0.5 / N;
+
+          // Ensure detected illuminated region is a circular eyepiece field
+          if (rx < 0.20 || ry < 0.20 || Math.min(rx, ry) / Math.max(rx, ry) < 0.72) {
+            teleAlignCache[cacheKey] = 'none';
+            return 'none';
+          }
+
+          const r = Math.min(rx, ry);
+          const scale = THREE.MathUtils.clamp((0.5 / r) * 1.04, 1.0, 2.35);
+          const tx = (0.5 - cx) * 100;
+          const ty = (0.5 - cy) * 100;
+          const tf = `scale(${scale.toFixed(4)}) translate(${tx.toFixed(2)}%, ${ty.toFixed(2)}%)`;
+          teleAlignCache[cacheKey] = tf;
+          return tf;
+        } catch (_) {
+          return 'none';
+        }
+      }
+
       function renderTelescopeOverlay(animateIris = false) {
+        stopTelescopeMedia();
         const shots = config.telescope;
+        if (!shots || !shots.length) return;
+        teleIdx = ((teleIdx % shots.length) + shots.length) % shots.length;
         const cur = shots[teleIdx];
+        const cacheKey = cur.video || cur.image || String(teleIdx);
+        const cachedTf = cur.align || teleAlignCache[cacheKey];
+        const initStyle = cachedTf
+          ? `transform:${cachedTf};transform-origin:50% 50%;`
+          : `opacity:0;transform-origin:50% 50%;transition:opacity 0.14s ease;`;
+        const mediaMarkup = cur.video
+          ? `<video id="tele-video" src="${cur.video}" muted autoplay playsinline preload="auto" style="${initStyle}"></video>`
+          : cur.image
+            ? `<img id="tele-img" src="${cur.image}" alt="${cur.title}" draggable="false" style="${initStyle}" />`
+            : `<div class="telescope-blank-sky"><span style="font-size:12px;letter-spacing:0.18em;text-transform:uppercase">${cur.title}</span></div>`;
+
         overlayRoot.innerHTML = `
           <button class="hud-close-btn" id="btn-close">✕ <span>Close</span></button>
           <button class="nav-arrow-btn left" id="btn-prev">‹</button>
@@ -729,13 +1051,12 @@
             <div class="telescope-lens-housing" id="tele-housing">
               <div class="telescope-lens-aperture">
                 <div class="telescope-slide" id="tele-slide">
-                  ${cur.image ? `<img src="${cur.image}" alt="${cur.title}" draggable="false" />` : `<div class="telescope-blank-sky"><span style="font-size:12px;letter-spacing:0.18em;text-transform:uppercase">${cur.title}</span><span style="font-size:11px;opacity:0.55">Swipe or use arrows · Add image in gallery.json</span></div>`}
+                  ${mediaMarkup}
                 </div>
               </div>
             </div>
             <div class="telescope-caption-bar" id="tele-cap">
               <div class="telescope-title">${cur.title}</div>
-              <div class="telescope-meta">${cur.coordinates} · ${cur.focalInfo}</div>
               <div class="telescope-dots">${shots.map((_, i) => `<button class="telescope-dot ${i === teleIdx ? 'active' : ''}" data-i="${i}"></button>`).join('')}</div>
             </div>
           </div>
@@ -749,13 +1070,49 @@
           if (cap) gsap.fromTo(cap, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.42, delay: 0.22, ease: 'power2.out' });
           gsap.fromTo(overlayRoot.querySelectorAll('.hud-close-btn, .nav-arrow-btn'), { opacity: 0 }, { opacity: 1, duration: 0.35, delay: 0.25 });
         }
+
+        const advanceNext = () => {
+          if (activeMode.type !== 'telescope') return;
+          teleIdx = (teleIdx + 1) % shots.length;
+          renderTelescopeOverlay(false);
+        };
+
+        const applyMediaAlign = (el) => {
+          if (!el) return;
+          const tf = cur.align || computeEyepieceTransform(el, cacheKey);
+          el.style.transform = tf === 'none' ? '' : tf;
+          el.style.opacity = '1';
+        };
+
+        if (cur.video) {
+          const vid = document.getElementById('tele-video');
+          if (vid) {
+            vid.muted = true;
+            vid.addEventListener('ended', advanceNext);
+            if (!cachedTf) {
+              const onReady = () => applyMediaAlign(vid);
+              if (vid.readyState >= 2) onReady();
+              else vid.addEventListener('loadeddata', onReady, { once: true });
+            }
+            vid.play().catch(() => {});
+          }
+        } else {
+          const img = document.getElementById('tele-img');
+          if (img && !cachedTf) {
+            const onImgReady = () => applyMediaAlign(img);
+            if (img.complete && img.naturalWidth > 0) onImgReady();
+            else img.addEventListener('load', onImgReady, { once: true });
+          }
+          teleAutoTimer = setTimeout(advanceNext, 5000);
+        }
+
         document.getElementById('btn-close').onclick = closeToRoom;
         document.getElementById('tele-bg').onclick = closeToRoom;
         document.getElementById('tele-cap').onclick = (e) => e.stopPropagation();
         document.getElementById('btn-prev').onclick = () => { teleIdx = (teleIdx - 1 + shots.length) % shots.length; renderTelescopeOverlay(false); };
         document.getElementById('btn-next').onclick = () => { teleIdx = (teleIdx + 1) % shots.length; renderTelescopeOverlay(false); };
         overlayRoot.querySelectorAll('.telescope-dot').forEach((d) => {
-          d.onclick = () => { teleIdx = Number(d.dataset.i); renderTelescopeOverlay(); };
+          d.onclick = () => { teleIdx = Number(d.dataset.i); renderTelescopeOverlay(false); };
         });
 
         const housing = document.getElementById('tele-housing');
@@ -767,18 +1124,34 @@
         housing.onpointermove = (e) => { if (startX !== null) { dx = e.clientX - startX; slide.style.transform = `translateX(${dx * 0.45}px)`; } };
         housing.onpointerup = () => {
           if (startX === null) return;
-          if (dx < -48) { teleIdx = (teleIdx + 1) % shots.length; renderTelescopeOverlay(); }
-          else if (dx > 48) { teleIdx = (teleIdx - 1 + shots.length) % shots.length; renderTelescopeOverlay(); }
+          if (dx < -48) { teleIdx = (teleIdx + 1) % shots.length; renderTelescopeOverlay(false); }
+          else if (dx > 48) { teleIdx = (teleIdx - 1 + shots.length) % shots.length; renderTelescopeOverlay(false); }
           else slide.style.transform = 'translateX(0px)';
           startX = null; dx = 0;
         };
       }
 
-      // 3. Retro Camera Zoom + Flip + Push Into Rear LCD (CLASSIC CHROME)
+      // 3. Retro Camera Zoom + Flip + Push Into Rear LCD (Realistic Rangefinder Body)
       let camIdx = 0;
       let camTimeline = null;
+      let camLoadToken = 0;
+
+      function stopCameraVideo() {
+        camLoadToken++;
+        const vid = document.getElementById('cam-video');
+        if (vid) {
+          try {
+            vid.pause();
+            vid.removeAttribute('src');
+            vid.load();
+          } catch (_) {}
+        }
+      }
+
       function openCamera() {
+        resumeRenderLoop();
         activeMode = { type: 'camera' };
+        camIdx = 0;
         if (camTimeline) { camTimeline.kill(); camTimeline = null; }
 
         const targetX = camPropRest ? camPropRest.pos.x - 0.02 : 0.28;
@@ -814,32 +1187,187 @@
           if (activeMode.type !== 'camera') return;
           stageEl.className = 'canvas-stage deep-dimmed';
           renderCameraOverlay(true);
+          scheduleRenderPause('camera', 540);
         }, null, 1.02);
+      }
+
+      const ICON_PLAY = `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"></polygon></svg>`;
+      const ICON_PAUSE = `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4.5" height="16" rx="1"></rect><rect x="13.5" y="4" width="4.5" height="16" rx="1"></rect></svg>`;
+
+      function syncCameraUIState() {
+        const vid = document.getElementById('cam-video');
+        const playBtn = document.getElementById('dp-play');
+        const led = document.getElementById('cam-status-led');
+        if (!vid || !playBtn) return;
+        const paused = vid.paused;
+        playBtn.innerHTML = paused ? ICON_PLAY : ICON_PAUSE;
+        playBtn.setAttribute('aria-label', paused ? 'Play video' : 'Pause video');
+        if (led) {
+          led.classList.toggle('is-playing', !paused && vid.readyState >= 3);
+          led.classList.toggle('is-buffering', !paused && vid.readyState < 3);
+        }
+      }
+
+      function toggleCameraVideo() {
+        const vid = document.getElementById('cam-video');
+        if (!vid) return;
+        const token = camLoadToken;
+        if (vid.paused) {
+          vid.muted = false;
+          const p = vid.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => {
+              if (token !== camLoadToken || activeMode.type !== 'camera') return;
+              vid.muted = true;
+              vid.play().catch(() => {});
+            });
+          }
+        } else {
+          vid.pause();
+        }
+        syncCameraUIState();
+      }
+
+      function loadCameraVideo(nextIndex) {
+        const list = config.cameraHighlights;
+        if (!list || !list.length) return;
+        const vid = document.getElementById('cam-video');
+        if (!vid) return;
+
+        camIdx = ((nextIndex % list.length) + list.length) % list.length;
+        const cur = list[camIdx];
+        const token = ++camLoadToken;
+
+        // Cleanly halt any active decoder & audio before switching source
+        try {
+          vid.pause();
+          vid.removeAttribute('src');
+          vid.load();
+        } catch (_) {}
+
+        overlayRoot.querySelectorAll('.cam-reel-dot').forEach((dot, i) => {
+          dot.classList.toggle('active', i === camIdx);
+        });
+
+        const led = document.getElementById('cam-status-led');
+        if (led) {
+          led.classList.remove('is-playing');
+          led.classList.add('is-buffering');
+        }
+
+        if (!cur || !cur.video) return;
+        vid.muted = false;
+        vid.src = cur.video;
+        vid.load();
+
+        const startPlayback = () => {
+          if (token !== camLoadToken || activeMode.type !== 'camera') return;
+          const p = vid.play();
+          if (p && typeof p.then === 'function') {
+            p.then(() => {
+              if (token !== camLoadToken || activeMode.type !== 'camera') {
+                vid.pause();
+                return;
+              }
+              syncCameraUIState();
+            }).catch(() => {
+              if (token !== camLoadToken || activeMode.type !== 'camera') return;
+              // Browser autoplay fallback: retry muted only if unmuted autoplay was blocked
+              vid.muted = true;
+              vid.play()
+                .then(() => {
+                  if (token !== camLoadToken || activeMode.type !== 'camera') {
+                    vid.pause();
+                    return;
+                  }
+                  syncCameraUIState();
+                })
+                .catch(syncCameraUIState);
+            });
+          }
+        };
+
+        startPlayback();
       }
 
       function renderCameraOverlay(animateIn = false) {
         const list = config.cameraHighlights;
-        const cur = list[camIdx];
+        if (!list || !list.length) return;
+        stopCameraVideo();
+        camIdx = ((camIdx % list.length) + list.length) % list.length;
+
+        const dotsMarkup = list
+          .map((_, i) => `<button class="cam-reel-dot ${i === camIdx ? 'active' : ''}" data-i="${i}" aria-label="Video ${i + 1}"></button>`)
+          .join('');
+
         overlayRoot.innerHTML = `
           <button class="hud-close-btn" id="btn-close">✕ <span>Close</span></button>
           <div class="camera-lcd-overlay" id="cam-bg">
-            <div class="camera-body-panel" id="cam-panel">
-              <div class="camera-lcd-screen">
-                ${cur.image ? `<img src="${cur.image}" alt="${cur.title}" />` : `<div class="blank-slot-mark" style="color:rgba(243,239,231,0.55)"><span>${cur.title}</span><span style="font-size:10px;opacity:0.65">Add highlight image in gallery.json</span></div>`}
-                <div class="camera-lcd-hud-top"><span>${cur.filmSim}</span><span>${camIdx + 1}/${list.length}</span></div>
-                <div class="camera-lcd-hud-bottom"><span>${cur.title.toUpperCase()}</span><span>${cur.exif}</span></div>
-              </div>
-              <div class="camera-dpad-col">
-                <div class="camera-dpad">
-                  <div></div><button class="dpad-btn" id="dp-up">▲</button><div></div>
-                  <button class="dpad-btn" id="dp-left">◀</button><div class="dpad-center">OK</div><button class="dpad-btn" id="dp-right">▶</button>
-                  <div></div><button class="dpad-btn" id="dp-down">▼</button><div></div>
+            <div class="camera-hardware-wrap" id="cam-panel">
+              <!-- Protruding top-deck mechanical dials & hot shoe -->
+              <div class="camera-top-deck" aria-hidden="true">
+                <div class="cam-deck-left">
+                  <div class="cam-knurled-dial cam-dial-sm"></div>
                 </div>
-                <span style="font-family:JetBrains Mono,monospace;font-size:9px;letter-spacing:0.14em;color:rgba(243,239,231,0.45)">PLAYBACK</span>
+                <div class="cam-hotshoe">
+                  <div class="cam-hotshoe-pin"></div>
+                </div>
+                <div class="cam-deck-right">
+                  <div class="cam-knurled-dial cam-dial-lg"></div>
+                  <div class="cam-shutter-collar">
+                    <div class="cam-shutter-btn"></div>
+                  </div>
+                  <div class="cam-knurled-dial cam-dial-md"></div>
+                </div>
+              </div>
+
+              <!-- Side strap lugs -->
+              <div class="cam-strap-lug left" aria-hidden="true"></div>
+              <div class="cam-strap-lug right" aria-hidden="true"></div>
+
+              <!-- Main camera body -->
+              <div class="camera-body-panel">
+                <!-- Brushed magnesium top plate -->
+                <div class="camera-top-plate">
+                  <div class="cam-evf-cluster">
+                    <div class="cam-evf-eyecup">
+                      <div class="cam-evf-glass"></div>
+                    </div>
+                    <div class="cam-status-led" id="cam-status-led" title="Playback status"></div>
+                  </div>
+                  <div class="cam-top-engraving">X-STUDIO · 35MM</div>
+                  <div class="cam-rear-dial" aria-hidden="true"></div>
+                </div>
+
+                <!-- Pebbled black leatherette rear deck -->
+                <div class="camera-leather-deck">
+                  <div class="camera-lcd-bezel">
+                    <div class="camera-lcd-screen">
+                      <video id="cam-video" playsinline preload="auto"></video>
+                    </div>
+                  </div>
+
+                  <div class="camera-dpad-col">
+                    <div class="cam-thumb-grip" aria-hidden="true"></div>
+                    <div class="camera-controls-cluster">
+                      <div class="camera-dpad">
+                        <button class="dpad-btn" id="dp-left" aria-label="Previous video">◀</button>
+                        <button class="dpad-center" id="dp-play" aria-label="Play or pause">${ICON_PAUSE}</button>
+                        <button class="dpad-btn" id="dp-right" aria-label="Next video">▶</button>
+                      </div>
+                      <div class="cam-reel-dots">${dotsMarkup}</div>
+                      <span class="cam-deck-label">PLAYBACK</span>
+                    </div>
+                    <div class="cam-speaker-grille" aria-hidden="true">
+                      <span></span><span></span><span></span><span></span><span></span>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         `;
+
         if (animateIn) {
           const bg = document.getElementById('cam-bg');
           const panel = document.getElementById('cam-panel');
@@ -847,76 +1375,178 @@
           if (panel) gsap.fromTo(panel, { scale: 0.32, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.5, ease: 'power3.out' });
           gsap.fromTo(overlayRoot.querySelectorAll('.hud-close-btn'), { opacity: 0 }, { opacity: 1, duration: 0.3, delay: 0.2 });
         }
+
+        const vid = document.getElementById('cam-video');
+        const playBtn = document.getElementById('dp-play');
+        if (vid && playBtn) {
+          vid.addEventListener('play', syncCameraUIState);
+          vid.addEventListener('playing', syncCameraUIState);
+          vid.addEventListener('pause', syncCameraUIState);
+          vid.addEventListener('waiting', syncCameraUIState);
+          vid.addEventListener('canplay', syncCameraUIState);
+          vid.addEventListener('ended', () => {
+            if (activeMode.type !== 'camera') return;
+            if (list.length <= 1) {
+              vid.currentTime = 0;
+              vid.play().catch(() => {});
+              return;
+            }
+            loadCameraVideo(camIdx + 1);
+          });
+          vid.onclick = toggleCameraVideo;
+          playBtn.onclick = toggleCameraVideo;
+        }
+
         document.getElementById('btn-close').onclick = closeToRoom;
         document.getElementById('cam-bg').onclick = closeToRoom;
         document.getElementById('cam-panel').onclick = (e) => e.stopPropagation();
-        const prev = () => { camIdx = (camIdx - 1 + list.length) % list.length; renderCameraOverlay(false); };
-        const next = () => { camIdx = (camIdx + 1) % list.length; renderCameraOverlay(false); };
-        document.getElementById('dp-up').onclick = prev;
-        document.getElementById('dp-left').onclick = prev;
-        document.getElementById('dp-down').onclick = next;
-        document.getElementById('dp-right').onclick = next;
+        document.getElementById('dp-left').onclick = () => {
+          if (list.length <= 1) return;
+          loadCameraVideo(camIdx - 1);
+        };
+        document.getElementById('dp-right').onclick = () => {
+          if (list.length <= 1) return;
+          loadCameraVideo(camIdx + 1);
+        };
+        overlayRoot.querySelectorAll('.cam-reel-dot').forEach((dot) => {
+          dot.onclick = () => loadCameraVideo(Number(dot.dataset.i));
+        });
+
+        loadCameraVideo(camIdx);
       }
 
-      // 4. Editorial Trip Album Overlay
+      // 4. Option A: Hero Editorial Bento Grid Album (Zero Titles / Pure Photos + Click-to-Expand)
+      let bentoPhotos = [];
+      let bentoLightboxIdx = null;
+
+      function closeBentoLightbox() {
+        if (bentoLightboxIdx === null) return;
+        const lb = document.getElementById('bento-lb');
+        const frame = document.getElementById('bento-lb-frame');
+        const tile = overlayRoot.querySelector(`.bento-tile[data-idx="${bentoLightboxIdx}"]`);
+        bentoLightboxIdx = null;
+        if (!lb) return;
+        let dx = 0, dy = 0;
+        if (tile) {
+          const r = tile.getBoundingClientRect();
+          dx = r.left + r.width * 0.5 - window.innerWidth * 0.5;
+          dy = r.top + r.height * 0.5 - window.innerHeight * 0.5;
+        }
+        gsap.to(lb, { opacity: 0, duration: 0.28, ease: 'power2.inOut', onComplete: () => lb.remove() });
+        if (frame) gsap.to(frame, { x: dx, y: dy, scale: 0.22, opacity: 0.2, duration: 0.28, ease: 'power2.inOut' });
+      }
+
+      function openBentoLightbox(idx, fromTile = true, slideDir = 0) {
+        bentoLightboxIdx = idx;
+        const ph = bentoPhotos[idx];
+        if (!ph) return;
+        const existing = document.getElementById('bento-lb');
+        if (existing) existing.remove();
+
+        const lb = document.createElement('div');
+        lb.id = 'bento-lb';
+        lb.className = 'bento-lightbox';
+        lb.innerHTML = `
+          <button class="nav-arrow-btn left" id="bento-prev" aria-label="Previous">‹</button>
+          <button class="nav-arrow-btn right" id="bento-next" aria-label="Next">›</button>
+          <div class="bento-lightbox-frame" id="bento-lb-frame">
+            ${ph.image ? `<img src="${ph.image}" alt="" />` : `<div class="bento-lightbox-blank"></div>`}
+          </div>
+        `;
+        overlayRoot.appendChild(lb);
+
+        const frame = document.getElementById('bento-lb-frame');
+        if (fromTile && frame) {
+          const tile = overlayRoot.querySelector(`.bento-tile[data-idx="${idx}"]`);
+          let dx = 0, dy = 0;
+          if (tile) {
+            const r = tile.getBoundingClientRect();
+            dx = r.left + r.width * 0.5 - window.innerWidth * 0.5;
+            dy = r.top + r.height * 0.5 - window.innerHeight * 0.5;
+          }
+          gsap.fromTo(lb, { opacity: 0 }, { opacity: 1, duration: 0.34, ease: 'power2.out' });
+          gsap.fromTo(frame, { x: dx, y: dy, scale: 0.22, opacity: 0.4 }, { x: 0, y: 0, scale: 1, opacity: 1, duration: 0.46, ease: 'power3.out' });
+        } else if (frame && slideDir !== 0) {
+          gsap.fromTo(frame, { x: slideDir * 44, opacity: 0.25, scale: 0.96 }, { x: 0, opacity: 1, scale: 1, duration: 0.28, ease: 'power2.out' });
+        }
+
+        lb.onclick = closeBentoLightbox;
+        frame.onclick = (e) => e.stopPropagation();
+        document.getElementById('bento-prev').onclick = (e) => {
+          e.stopPropagation();
+          openBentoLightbox((idx - 1 + bentoPhotos.length) % bentoPhotos.length, false, -1);
+        };
+        document.getElementById('bento-next').onclick = (e) => {
+          e.stopPropagation();
+          openBentoLightbox((idx + 1) % bentoPhotos.length, false, 1);
+        };
+      }
+
       function openBook(albumId) {
+        resumeRenderLoop();
         activeMode = { type: 'book', albumId };
+        bentoLightboxIdx = null;
         animateCamera(new THREE.Vector3(-0.21, 1.02, 1.24), new THREE.Vector3(-0.26, 0.84, 0.45), false);
         setTimeout(() => {
           if (activeMode.type !== 'book') return;
           const album = config.albums.find((a) => a.id === albumId);
           if (!album) return;
+          bentoPhotos = album.days ? album.days.flatMap((d) => d.photos || []) : (album.photos || []);
+
+          const tags = album.tags && album.tags.length ? album.tags : [album.dates].filter(Boolean);
+          const desc = album.description || album.subtitle || '';
+
           overlayRoot.innerHTML = `
-            <div class="album-overlay">
-              <div class="album-topbar">
-                <button class="album-back-btn" id="btn-back">← Back to Room</button>
-                <span style="font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:#6c645a">${album.dates} · ${album.title}</span>
-              </div>
-              <div class="album-container">
-                <header class="album-hero">
-                  <div class="album-volume">${album.dates}</div>
-                  <h1 class="album-title">${album.title}</h1>
-                  <p class="album-subtitle">${album.subtitle}</p>
-                </header>
-                ${album.days
-                  .map(
-                    (day) => `
-                  <section class="album-day-section">
-                    <div class="album-day-header">
-                      <div class="album-day-num">${day.dayNumber}</div>
-                      <div>
-                        <h2 class="album-day-heading">${day.heading}</h2>
-                        <p class="album-day-note">${day.journalNote}</p>
+            <button class="bento-close-btn" id="btn-back" aria-label="Close">✕</button>
+            <div class="bento-overlay" id="bento-overlay">
+              <header class="bento-masthead" id="bento-masthead">
+                <h1 class="bento-title">${album.title}</h1>
+                <div class="bento-meta-col">
+                  <div class="bento-tags">
+                    ${tags.map((t) => `<span class="bento-tag">${t}</span>`).join('')}
+                  </div>
+                  ${desc ? `<p class="bento-desc">${desc}</p>` : ''}
+                </div>
+              </header>
+              <div class="bento-grid">
+                ${bentoPhotos
+                  .map((ph, i) => {
+                    const mod = i % 5;
+                    const spanClass = mod === 0 ? 'bento-hero' : mod === 4 ? 'bento-wide' : '';
+                    return `
+                      <div class="bento-tile ${spanClass}" data-idx="${i}">
+                        ${ph.image ? `<img src="${ph.image}" alt="" loading="lazy" />` : ''}
                       </div>
-                    </div>
-                    <div class="album-masonry-grid">
-                      ${day.photos
-                        .map(
-                          (ph) => `
-                        <article class="album-photo-card">
-                          <div class="album-photo-frame ${ph.aspect}">
-                            ${ph.image ? `<img src="${ph.image}" alt="${ph.caption}" loading="lazy" />` : `<div class="blank-slot-mark"><span>${ph.id.toUpperCase()}</span><span style="font-size:10px;opacity:0.65">Blank placeholder</span></div>`}
-                          </div>
-                          <p class="album-photo-caption">${ph.caption}</p>
-                        </article>
-                      `
-                        )
-                        .join('')}
-                    </div>
-                  </section>
-                `
-                  )
+                    `;
+                  })
                   .join('')}
               </div>
             </div>
           `;
-          document.getElementById('btn-back').onclick = closeToRoom;
-        }, 760);
+
+          const overlayEl = document.getElementById('bento-overlay');
+          const mastheadEl = document.getElementById('bento-masthead');
+          if (overlayEl) gsap.fromTo(overlayEl, { opacity: 0 }, { opacity: 1, duration: 0.34, ease: 'power2.out' });
+          if (mastheadEl) gsap.fromTo(mastheadEl, { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: 'power3.out' });
+          gsap.fromTo(overlayRoot.querySelectorAll('.bento-tile'), { y: 20, opacity: 0, scale: 0.97 }, { y: 0, opacity: 1, scale: 1, duration: 0.44, stagger: 0.04, delay: 0.06, ease: 'power3.out' });
+          scheduleRenderPause('book', 400);
+
+          overlayRoot.querySelectorAll('.bento-tile').forEach((tile) => {
+            tile.onclick = () => openBentoLightbox(Number(tile.dataset.idx), true);
+          });
+          document.getElementById('btn-back').onclick = () => {
+            if (bentoLightboxIdx !== null) closeBentoLightbox();
+            else closeToRoom();
+          };
+        }, 720);
       }
 
       // Keyboard navigation
       window.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && activeMode.type !== 'room') closeToRoom();
+        if (e.key === 'Escape' && activeMode.type !== 'room') {
+          if (activeMode.type === 'book' && bentoLightboxIdx !== null) closeBentoLightbox();
+          else closeToRoom();
+        }
         if (activeMode.type === 'print') {
           if (e.key === 'ArrowLeft') {
             const nextIdx = (activeMode.index - 1 + config.favorites.length) % config.favorites.length;
@@ -928,12 +1558,16 @@
             activeMode = { type: 'print', index: nextIdx };
             renderPrintOverlay(nextIdx, false, 1);
           }
+        } else if (activeMode.type === 'book' && bentoLightboxIdx !== null) {
+          if (e.key === 'ArrowLeft') openBentoLightbox((bentoLightboxIdx - 1 + bentoPhotos.length) % bentoPhotos.length, false, -1);
+          if (e.key === 'ArrowRight') openBentoLightbox((bentoLightboxIdx + 1) % bentoPhotos.length, false, 1);
         } else if (activeMode.type === 'telescope') {
           if (e.key === 'ArrowLeft') { teleIdx = (teleIdx - 1 + config.telescope.length) % config.telescope.length; renderTelescopeOverlay(); }
           if (e.key === 'ArrowRight') { teleIdx = (teleIdx + 1) % config.telescope.length; renderTelescopeOverlay(); }
         } else if (activeMode.type === 'camera') {
-          if (e.key === 'ArrowLeft') { camIdx = (camIdx - 1 + config.cameraHighlights.length) % config.cameraHighlights.length; renderCameraOverlay(); }
-          if (e.key === 'ArrowRight') { camIdx = (camIdx + 1) % config.cameraHighlights.length; renderCameraOverlay(); }
+          if (e.key === 'ArrowLeft' && config.cameraHighlights.length > 1) { loadCameraVideo(camIdx - 1); }
+          if (e.key === 'ArrowRight' && config.cameraHighlights.length > 1) { loadCameraVideo(camIdx + 1); }
+          if (e.key === ' ') { e.preventDefault(); toggleCameraVideo(); }
         }
       });
 
@@ -941,34 +1575,49 @@
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
         renderer.setSize(window.innerWidth, window.innerHeight);
+        if (overlayRenderPaused) {
+          camera.lookAt(lookAtTarget);
+          renderer.render(scene, camera);
+        }
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) clock.getDelta();
       });
 
       // Render & Spring-Pendulum Physics Loop
       const clock = new THREE.Clock();
       function animate() {
         requestAnimationFrame(animate);
+        if (document.hidden || overlayRenderPaused) return;
+        if (pointerDirty) processPointerHover();
         const dt = Math.min(clock.getDelta(), 0.033);
         const t = clock.elapsedTime;
 
-        cursor.vx *= Math.exp(-8.5 * dt);
-        cursor.vy *= Math.exp(-8.5 * dt);
+        // Gentle ambient breeze on the foreground Monstera leaves
+        monsteraWindUniforms.uWindTime.value = t;
+
+        cursor.vx *= Math.exp(-8.0 * dt);
+        cursor.vy *= Math.exp(-8.0 * dt);
         const speed = Math.hypot(cursor.vx, cursor.vy);
         const interactive = activeMode.type === 'room';
 
+        // Taut vertical strings with very subtle sway
         for (let i = 0; i < strings.length; i++) {
           const s = strings[i];
-          const breeze = Math.sin(t * 0.72 + i * 0.85) * 0.005;
+          const breeze = Math.sin(t * 0.65 + i * 0.85) * 0.0022;
           if (cursor.active && interactive && speed > 0.025) {
             const dx = s.x - cursor.x;
             const dy = (s.yTop + s.yBot) * 0.5 - cursor.y;
-            const distSq = dx * dx + dy * dy * 0.3;
-            if (distSq < 0.14) s.velZ += cursor.vx * Math.exp(-distSq / 0.036) * 1.85 * dt;
+            const distSq = dx * dx + dy * dy * 0.35;
+            if (distSq < 0.11) s.velZ += cursor.vx * Math.exp(-distSq / 0.028) * 0.42 * dt;
           }
-          s.velZ += (-9.5 * (s.angleZ - breeze) - 2.0 * s.velZ) * dt;
-          s.angleZ = THREE.MathUtils.clamp(s.angleZ + s.velZ * dt, -0.18, 0.18);
+          s.velZ += (-18.0 * (s.angleZ - breeze) - 3.6 * s.velZ) * dt;
+          s.angleZ = THREE.MathUtils.clamp(s.angleZ + s.velZ * dt, -0.035, 0.035);
           s.group.rotation.z = s.angleZ;
         }
 
+        // Individual paper prints fluttering lightly around their clothespin pivot
         for (let i = 0; i < prints.length; i++) {
           const p = prints[i];
           const s = strings[p.colIndex];
@@ -976,26 +1625,26 @@
           p.group.visible = !unclipped;
           if (unclipped) continue;
 
-          const mbX = Math.sin(t * 0.95 + i * 0.7) * 0.016;
-          const mbY = Math.cos(t * 0.78 + i * 1.1) * 0.014;
+          const mbX = Math.sin(t * 0.88 + p.phase) * 0.015;
+          const mbY = Math.cos(t * 0.72 + p.phase * 1.3) * 0.014;
           if (cursor.active && interactive && speed > 0.02) {
             const dx = p.x - cursor.x;
             const dy = p.y - cursor.y;
             const distSq = dx * dx + dy * dy;
-            if (distSq < 0.12) {
-              const f = Math.exp(-distSq / 0.028);
-              p.velY += cursor.vx * f * 5.6 * dt;
-              p.velZ += cursor.vx * f * 2.8 * dt;
-              p.velX += (-cursor.vy * 2.6 + Math.abs(cursor.vx) * 2.2) * f * dt;
+            if (distSq < 0.095) {
+              const f = Math.exp(-distSq / 0.020);
+              p.velY += cursor.vx * f * 5.2 * dt;
+              p.velZ += cursor.vx * f * 1.9 * dt;
+              p.velX += (-cursor.vy * 2.1 + Math.abs(cursor.vx) * 2.5) * f * dt;
             }
           }
-          const targetZ = p.restTiltZ + s.angleZ * 1.4;
-          p.velX += (-11.5 * (p.rotX - mbX) - 2.2 * p.velX) * dt;
-          p.velY += (-10.0 * (p.rotY - mbY) - 2.0 * p.velY) * dt;
-          p.velZ += (-9.5 * (p.rotZ - targetZ) - 2.1 * p.velZ) * dt;
-          p.rotX = THREE.MathUtils.clamp(p.rotX + p.velX * dt, -0.14, 0.48);
-          p.rotY = THREE.MathUtils.clamp(p.rotY + p.velY * dt, -0.46, 0.46);
-          p.rotZ = THREE.MathUtils.clamp(p.rotZ + p.velZ * dt, p.restTiltZ - 0.32, p.restTiltZ + 0.32);
+          const targetZ = p.restTiltZ + s.angleZ * 0.65;
+          p.velX += (-8.2 * p.stiffScale * (p.rotX - mbX) - 1.65 * p.dampScale * p.velX) * dt;
+          p.velY += (-7.4 * p.stiffScale * (p.rotY - mbY) - 1.55 * p.dampScale * p.velY) * dt;
+          p.velZ += (-8.8 * p.stiffScale * (p.rotZ - targetZ) - 1.85 * p.dampScale * p.velZ) * dt;
+          p.rotX = THREE.MathUtils.clamp(p.rotX + p.velX * dt, -0.14, 0.44);
+          p.rotY = THREE.MathUtils.clamp(p.rotY + p.velY * dt, -0.44, 0.44);
+          p.rotZ = THREE.MathUtils.clamp(p.rotZ + p.velZ * dt, p.restTiltZ - 0.28, p.restTiltZ + 0.28);
 
           const drop = s.yTop - p.pivotY;
           // Keep every swinging/twisting card cleanly in front of the vertical twine thread

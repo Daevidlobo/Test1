@@ -4,22 +4,40 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>David Lobo</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <meta name="description" content="Travel photography by David Lobo: Goa, Utah, New York, Thailand and Ladakh." />
+    <meta name="theme-color" content="#14110e" />
+    <link rel="icon" href="./public/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./src/styles/index.css?v=17" />
+    <script>
+      // Which version this device gets, decided before anything downloads so the right model starts straight away.
+      // Add ?quality=lite or ?quality=high to the address to force either one when testing.
+      (() => {
+        const forced = new URLSearchParams(location.search).get('quality');
+        const touch = matchMedia('(pointer: coarse)').matches;
+        const weak = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
+        const lite = forced === 'lite' || (forced !== 'high' && (touch || weak));
+        window.STUDIO = {
+          touch,
+          lite,
+          model: lite ? './public/models/room-lite.glb?v=2' : './public/models/room-hi.glb?v=1',
+          gallery: './src/data/gallery.json?v=10',
+        };
+        [STUDIO.model, STUDIO.gallery].forEach((href) => {
+          const link = document.createElement('link');
+          Object.assign(link, { rel: 'preload', as: 'fetch', href, crossOrigin: 'anonymous' });
+          document.head.append(link);
+        });
+      })();
+    </script>
+    <link rel="modulepreload" href="./public/vendor/studio-lib.js?v=1" />
+    <!-- Fonts are only seen once something is opened, so they must not hold up the first paint -->
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media = 'all'"
     />
-    <link rel="stylesheet" href="./src/styles/index.css?v=16" />
-    <script type="importmap">
-      {
-        "imports": {
-          "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js",
-          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
-          "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/index.js"
-        }
-      }
-    </script>
   </head>
   <body>
     <main class="app-root">
@@ -176,6 +194,7 @@
 
           // Opens the room once TURNS turns are complete, or at the next landing if loading took longer.
           // onReveal runs just before the fade. Returns the wait in ms.
+          const EXIT = 260;
           function finish(onReveal) {
             progress(1);
             let wait = 300;
@@ -186,11 +205,15 @@
             }
             setTimeout(() => {
               clearInterval(ticker);
-              onReveal();
-              veil.classList.add('hidden');
-              setTimeout(() => veil.getAnimations({ subtree: true }).forEach((a) => a.cancel()), 700);
+              // The logo leaves first, on the plain dark screen; only then does the room appear
+              $('.dl-stage').classList.add('gone');
+              setTimeout(() => {
+                onReveal();
+                veil.classList.add('hidden');
+              }, EXIT);
+              setTimeout(() => veil.getAnimations({ subtree: true }).forEach((a) => a.cancel()), EXIT + 700);
             }, wait);
-            return wait;
+            return wait + EXIT;
           }
           function fail(msg) {
             veil.getAnimations({ subtree: true }).forEach((a) => a.pause());
@@ -208,11 +231,9 @@
     </main>
 
     <script type="module">
-      import * as THREE from 'three';
-      import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-      import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-      import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-      import gsap from 'gsap';
+      // three.js, its loaders and GSAP in one file (built by tools/build-lib.mjs)
+      import * as THREE from './public/vendor/studio-lib.js?v=1';
+      const { GLTFLoader, DRACOLoader, RoomEnvironment, gsap } = THREE;
 
       const HERO_POS = new THREE.Vector3(0, 1.33, 3.02);
       const HERO_TARGET = new THREE.Vector3(0, 1.15, 0);
@@ -228,14 +249,12 @@
       const stageEl = document.getElementById('canvas-stage');
       const overlayRoot = document.getElementById('overlay-root');
 
-      const config = await fetch('./src/data/gallery.json?v=10').then((r) => r.json());
+      const config = await fetch(STUDIO.gallery).then((r) => r.json());
 
       // Three.js Renderer & Scene
       // Quality tier: phones, tablets and low-core / low-memory machines get a lighter render path
-      const IS_TOUCH = window.matchMedia('(pointer: coarse)').matches;
-      // Add ?quality=lite or ?quality=high to the address to force either path when testing
-      const QUALITY_PARAM = new URLSearchParams(window.location.search).get('quality');
-      const LOW_TIER = QUALITY_PARAM === 'lite' || (QUALITY_PARAM !== 'high' && (IS_TOUCH || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4));
+      const IS_TOUCH = STUDIO.touch;
+      const LOW_TIER = STUDIO.lite;
       if (LOW_TIER) document.documentElement.classList.add('low-tier');
       const hintEl = document.getElementById('touch-hint');
       let lastActivity = performance.now() + 2500;
@@ -258,11 +277,14 @@
       scene.background = new THREE.Color('#c8c1b4');
 
       // Subtle studio IBL for realistic brass, lens, and leaf sheen without washing out contrast
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      const roomEnv = new RoomEnvironment();
-      scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
-      roomEnv.dispose();
-      pmrem.dispose();
+      function buildEnvironment() {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const roomEnv = new RoomEnvironment();
+        scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
+        roomEnv.dispose();
+        pmrem.dispose();
+      }
+      buildEnvironment();
       scene.environmentIntensity = 0.32;
 
       const camera = new THREE.PerspectiveCamera(27.1, window.innerWidth / window.innerHeight, 0.05, 30);
@@ -537,7 +559,7 @@
         if (!roomRoot || (wideLayout && layoutTall === view.tall)) return false;
         const get = (n) => roomRoot.getObjectByName(n);
         const books = Object.keys(BOOK_MESH_TO_ALBUM);
-        const cameraSet = ['Prop_Camera', 'Prop_FilmCanister_1', 'Prop_FilmCanister_2'];
+        const cameraSet = ['Prop_Camera'];
         if (!wideLayout) {
           const names = [...books, ...cameraSet, ...TALL.hide, 'Desk_Top', 'Desk_Legs', 'Prop_Telescope', 'Tele_TubePivot'];
           wideLayout = {
@@ -631,7 +653,7 @@
           pr.group.visible = !pr.hidden;
           pr.group.position.set(pr.x, pr.pivotY, pr.z);
         });
-        interactiveTargets = [...printClickMeshes.filter((m) => !prints[m.userData.printIndex].hidden), ...interactiveRoomMeshes];
+        interactiveTargets = [...printClickMeshes.filter((m) => { const pr = prints[m.userData.printIndex]; return !pr.hidden && pr.thumbUrl; }), ...interactiveRoomMeshes];
         roomRoot.updateMatrixWorld(true);
         return true;
       }
@@ -639,19 +661,19 @@
       function stepPrint(idx, dir) {
         const total = config.favorites.length;
         let i = idx;
-        do { i = (i + dir + total) % total; } while (prints[i] && prints[i].hidden && i !== idx);
+        do { i = (i + dir + total) % total; } while (prints[i] && (prints[i].hidden || !prints[i].thumbUrl) && i !== idx);
         return i;
       }
 
       // Load Draco-compressed room.glb
       const dracoLoader = new DRACOLoader();
-      dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/libs/draco/gltf/');
+      dracoLoader.setDecoderPath('./public/vendor/draco/');
       const gltfLoader = new GLTFLoader();
       gltfLoader.setDRACOLoader(dracoLoader);
 
       const maxAniso = LOW_TIER ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : renderer.capabilities.getMaxAnisotropy();
       gltfLoader.load(
-        LOW_TIER ? './public/models/room-lite.glb?v=1' : './public/models/room.glb?v=18',
+        STUDIO.model,
         async (gltf) => {
           window.dlLoader.progress(0.97);
           roomRoot = gltf.scene;
@@ -662,6 +684,16 @@
               const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
               mats.forEach((m) => {
                 if (!m) return;
+                // Real glass makes three.js draw the whole room a second time every frame, just for this
+                // one small camera lens. Reflections alone look the same at this size.
+                if (m.transmission > 0) {
+                  m.transmission = 0;
+                  m.color.set('#000000');
+                  m.transparent = true;
+                  m.blending = THREE.AdditiveBlending; // only its reflections are added over the dark lens
+                  m.opacity = 0.45;
+                  m.depthWrite = false;
+                }
                 if (m.map) m.map.anisotropy = maxAniso;
                 if (m.normalMap) m.normalMap.anisotropy = maxAniso;
                 if (m.roughnessMap) m.roughnessMap.anisotropy = maxAniso;
@@ -695,6 +727,7 @@
           // Light ambient breeze on foreground Monstera leaves only (shelf plant stays static)
           patchMonsteraBreeze(roomRoot.getObjectByName('Prop_Monstera'));
 
+          dracoLoader.dispose(); // its background workers are not needed again
           scene.add(roomRoot);
           applyLayout();
           // Warm everything up behind the loading screen: shaders compile in the background, then the
@@ -707,7 +740,7 @@
           renderer.render(scene, camera);
           const revealIn = window.dlLoader.finish(() => {
             roomRevealed = true;
-            scheduleNudge(1600);
+            scheduleNudge(4000);
             clock.getDelta();
           });
           if (hintEl && (view.panMax > 0.001 || IS_TOUCH)) {
@@ -980,24 +1013,23 @@
         const tl = gsap.timeline();
         if (turn === 0 && telePivot && telePivotRestRot) {
           const z = telePivotRestRot.z;
-          tl.to(telePivot.rotation, { z: z + 0.13, duration: 0.34, ease: 'power2.out' })
-            .to(telePivot.rotation, { z: z - 0.05, duration: 0.3, ease: 'sine.inOut' })
-            .to(telePivot.rotation, { z: z + 0.04, duration: 0.26, ease: 'sine.inOut' })
-            .to(telePivot.rotation, { z, duration: 0.3, ease: 'sine.out' });
+          tl.to(telePivot.rotation, { z: z + 0.055, duration: 0.5, ease: 'sine.inOut' })
+            .to(telePivot.rotation, { z: z - 0.022, duration: 0.5, ease: 'sine.inOut' })
+            .to(telePivot.rotation, { z, duration: 0.5, ease: 'sine.inOut' });
         } else if (turn === 1) {
           const name = bookNames[Math.floor(nudgeStep / 3) % bookNames.length];
           const book = roomRoot.getObjectByName(name);
           const rest = bookRestPos[name];
           if (book && rest) {
-            tl.to(book.position, { x: rest.x - 0.03, z: rest.z + 0.05, duration: 0.36, ease: 'power2.out' })
-              .to(book.position, { x: rest.x, z: rest.z, duration: 0.6, ease: 'back.out(2.2)' }, '+=0.12');
+            tl.to(book.position, { x: rest.x - 0.013, z: rest.z + 0.024, duration: 0.55, ease: 'sine.inOut' })
+              .to(book.position, { x: rest.x, z: rest.z, duration: 0.7, ease: 'sine.inOut' }, '+=0.1');
           }
         } else if (turn === 2 && camProp && camPropRest) {
           const { pos, rot } = camPropRest;
-          tl.to(camProp.rotation, { x: rot.x - 0.16, z: rot.z + 0.07, duration: 0.34, ease: 'power2.out' })
-            .to(camProp.position, { y: pos.y + 0.014, duration: 0.34, ease: 'power2.out' }, 0)
-            .to(camProp.rotation, { x: rot.x, z: rot.z, duration: 0.6, ease: 'back.out(2.2)' }, 0.5)
-            .to(camProp.position, { y: pos.y, duration: 0.42, ease: 'power2.in' }, 0.46);
+          tl.to(camProp.rotation, { x: rot.x - 0.07, z: rot.z + 0.025, duration: 0.5, ease: 'sine.inOut' })
+            .to(camProp.position, { y: pos.y + 0.006, duration: 0.5, ease: 'sine.inOut' }, 0)
+            .to(camProp.rotation, { x: rot.x, z: rot.z, duration: 0.65, ease: 'sine.inOut' }, 0.58)
+            .to(camProp.position, { y: pos.y, duration: 0.65, ease: 'sine.inOut' }, 0.58);
         }
         nudgeStep++;
         markActive(tl.duration() * 1000 + 300);
@@ -1009,8 +1041,7 @@
         if (!IS_TOUCH || calmMotion) return;
         nudgeTimer = setTimeout(() => {
           if (activeMode.type === 'room' && !isClosing && !drag && !document.hidden && !gsap.isTweening(camera.position)) playNudge();
-          // Lively until something has been opened, then only an occasional reminder
-          scheduleNudge(openedOnce ? 5000 : 2300);
+          scheduleNudge(openedOnce ? 22000 : 10000); // long quiet gaps, even longer once something has been opened
         }, delay);
       }
       function stopNudge() {
@@ -1279,46 +1310,40 @@
       let isClosing = false;
       function closeToRoom() {
         if (isClosing) return;
-        resumeRenderLoop();
         const prevMode = activeMode;
+        if (prevMode.type !== 'print' || !LOW_TIER) resumeRenderLoop();
         if (prevMode.type === 'print') {
           isClosing = true;
           printLoadToken++;
+          if (LOW_TIER) drawRoom(); // the gap on the wall must match the photo that is flying back
           const card = document.getElementById('print-card');
-          const bg = document.getElementById('print-bg');
-          const targetIdx = prevMode.index;
-          const wallRect = getPrintScreenRect(targetIdx);
+          const slot = card.querySelector('.print-image-slot');
+          const p = prints[prevMode.index];
+          const to = wallPose(prevMode.index, card, slot);
+          const move = { duration: 0.56, ease: 'power3.inOut' };
+          gsap.killTweensOf([card, slot]);
           stageEl.className = 'canvas-stage';
-          if (bg) gsap.to(bg, { opacity: 0, duration: 0.38, ease: 'power2.inOut' });
-          overlayRoot.querySelectorAll('.hud-close-btn, .nav-arrow-btn').forEach((el) => gsap.to(el, { opacity: 0, duration: 0.18 }));
-          if (card) {
-            const cardRect = card.getBoundingClientRect();
-            const curCx = cardRect.left + cardRect.width * 0.5;
-            const curCy = cardRect.top + cardRect.height * 0.5;
-            const endScale = THREE.MathUtils.clamp(Math.min(wallRect.wPx / Math.max(cardRect.width, 1), wallRect.hPx / Math.max(cardRect.height, 1)), 0.05, 0.9);
-            gsap.to(card, {
-              x: wallRect.cx - curCx,
-              y: wallRect.cy - curCy,
-              scale: endScale,
-              rotation: wallRect.rotDeg,
-              opacity: 0.96,
-              duration: 0.42,
-              ease: 'power3.inOut',
-              onComplete: () => {
-                activeMode = { type: 'room' };
-                overlayRoot.innerHTML = '';
-                const p = prints[targetIdx];
-                if (p) {
-                  p.group.visible = true;
-                  p.velX += 0.52;
-                  p.velZ += 0.24;
-                }
-                isClosing = false;
-              },
-            });
-            return;
-          }
-          isClosing = false;
+          gsap.to('#print-backdrop', { opacity: 0, duration: 0.5, ease: 'power2.inOut', overwrite: true });
+          gsap.to(overlayRoot.querySelectorAll('.hud-close-btn, .nav-arrow-btn, .print-meta-row'), { opacity: 0, duration: 0.16, overwrite: true });
+          gsap.to(slot, { ...to.slot, ...move });
+          gsap.to('.print-shade', { opacity: 0.11, ...move });
+          gsap.to(card, {
+            ...to.card,
+            ...move,
+            onComplete: () => {
+              // Put the real photo back and draw it before the flying copy is taken away, so nothing blinks
+              activeMode = { type: 'room' };
+              isClosing = false;
+              drawRoom();
+              overlayRoot.innerHTML = '';
+              if (p) {
+                p.velX += 0.3;
+                p.velZ += 0.14;
+              }
+              resumeRenderLoop();
+            },
+          });
+          return;
         } else if (prevMode.type === 'telescope') {
           isClosing = true;
           if (teleTimeline) { teleTimeline.kill(); teleTimeline = null; }
@@ -1392,12 +1417,49 @@
         animateCamera(homePos(), homeTarget(), false, 27.1, 0.95);
       }
 
-      // 1. Hanging Print Lightbox (exact FLIP grow-from-wall + instant-thumb to 2560px HQ swap)
+      // 1. Hanging Print Lightbox. The photo itself appears to leave the wall: an exact copy is laid over it,
+      // the real one is hidden in the same frame, and the copy grows into the pop-up (and back again on close).
+      function showOnWall(p, on) {
+        p.group.visible = !p.hidden;
+        p.group.children[0].visible = on; // paper
+        p.group.children[1].visible = on; // photo. The clothespin stays on the string
+      }
+      function drawRoom() {
+        prints.forEach((p, i) => showOnWall(p, !(activeMode.type === 'print' && activeMode.index === i)));
+        camera.lookAt(lookAtTarget);
+        if (lite.ready) renderer.shadowMap.needsUpdate = true;
+        renderer.render(scene, camera);
+      }
+      // Transforms that lay the pop-up card exactly over a photo on the wall, border and picture separately
+      function wallPose(idx, card, slot) {
+        const p = prints[idx];
+        const r = getPrintScreenRect(idx);
+        const W = card.offsetWidth, H = card.offsetHeight, w = slot.offsetWidth, h = slot.offsetHeight;
+        return {
+          card: {
+            x: r.cx - (card.offsetLeft + W / 2),
+            y: r.cy - (card.offsetTop + H / 2),
+            scaleX: r.wPx / W,
+            scaleY: r.hPx / H,
+            rotation: r.rotDeg,
+          },
+          slot: {
+            x: W / 2 - (slot.offsetLeft + w / 2),
+            y: H * (0.5 - 0.001 / p.h) - (slot.offsetTop + h / 2),
+            scaleX: (((p.w - 0.012) / p.w) * W) / w,
+            scaleY: (((p.h - 0.015) / p.h) * H) / h,
+          },
+        };
+      }
+
       function openPrint(idx, fromWall = true) {
         activeMode = { type: 'print', index: idx };
-        stageEl.className = 'canvas-stage deep-dimmed';
         renderPrintOverlay(idx, fromWall);
-        scheduleRenderPause('print', 650);
+        drawRoom();
+        stageEl.className = 'canvas-stage deep-dimmed';
+        // Phones stop drawing the room at once, so the whole device is free for the photo's movement
+        if (LOW_TIER) overlayRenderPaused = true;
+        else scheduleRenderPause('print', 750);
       }
 
       function getPrintTargetSize(idx, cur) {
@@ -1424,63 +1486,73 @@
         const p = prints[idx];
         const token = ++printLoadToken;
         const thumbUrl = (p && p.thumbUrl) || cur.image || '';
-        // Small screens get the 1280px copy; large screens keep the full 2560px file
+        // Small screens get the 1280px copy, large screens the 2560px one
         const smallScreen = Math.min(window.innerWidth, window.innerHeight) <= 600;
-        const hqSrc = cur.image && smallScreen ? cur.image.replace('/photos/wall/', '/photos/wall-1280/') : cur.image;
-        const hqUrl = hqSrc ? `${hqSrc}${hqSrc.includes('?') ? '&' : '?'}v=2` : '';
+        const hqFor = (src) => (smallScreen
+          ? src.replace('/photos/wall/', '/photos/wall-1280/')
+          : src.replace('/photos/wall/', '/photos/wall-2560/').replace(/\.jpg$/, '.webp'));
+        const hqUrl = cur.image ? hqFor(cur.image) : '';
         const targetDim = cur.image ? getPrintTargetSize(idx, cur) : null;
         const imgStyle = targetDim ? `width:${targetDim.w}px;height:${targetDim.h}px;object-fit:cover;` : '';
 
         overlayRoot.innerHTML = `
           <button class="hud-close-btn" id="btn-close">✕ <span>Close</span></button>
-          <button class="nav-arrow-btn left" id="btn-prev">‹</button>
-          <button class="nav-arrow-btn right" id="btn-next">›</button>
+          <button class="nav-arrow-btn left" id="btn-prev" aria-label="Previous photo">‹</button>
+          <button class="nav-arrow-btn right" id="btn-next" aria-label="Next photo">›</button>
           <div class="print-overlay" id="print-bg">
+            <div class="print-backdrop" id="print-backdrop"></div>
             <div class="print-card-frame" id="print-card">
-              <div class="print-image-slot ${cur.image ? 'has-image' : cur.orientation}">
-                ${cur.image ? `<img id="print-img" src="${thumbUrl}" alt="${cur.title}" style="${imgStyle}" />` : `<div class="blank-slot-mark"><span>${cur.title}</span><span style="opacity:0.65;font-size:10px">Set image path in src/data/gallery.json</span></div>`}
+              <div class="print-image-slot has-image">
+                <img id="print-img" src="${thumbUrl}" alt="${cur.title}" draggable="false" style="${imgStyle}" />
               </div>
               <div class="print-meta-row">
                 <span class="print-meta-title">${cur.title || ''}</span>
               </div>
+              <div class="print-shade"></div>
             </div>
           </div>
         `;
 
-        // Upgrade seamlessly from cached wall thumbnail to crisp 2560px HQ image once decoded
-        if (hqUrl && hqUrl !== thumbUrl) {
-          const hqLoader = new Image();
-          hqLoader.decoding = 'async';
-          hqLoader.src = hqUrl;
-          const applyHq = () => {
-            if (token !== printLoadToken || activeMode.type !== 'print') return;
-            const imgEl = document.getElementById('print-img');
-            if (imgEl) imgEl.src = hqUrl;
-          };
-          if (typeof hqLoader.decode === 'function') {
-            hqLoader.decode().then(applyHq).catch(() => { hqLoader.onload = applyHq; });
-          } else {
-            hqLoader.onload = applyHq;
-          }
+        const card = document.getElementById('print-card');
+        const slot = card.querySelector('.print-image-slot');
+        const buttons = overlayRoot.querySelectorAll('.hud-close-btn, .nav-arrow-btn');
+        const FLIGHT = 0.64;
+        if (fromWall) {
+          const from = wallPose(idx, card, slot);
+          const move = { duration: FLIGHT, ease: 'power3.inOut' };
+          const flat = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
+          gsap.fromTo(card, from.card, { ...flat, rotation: 0, ...move });
+          gsap.fromTo(slot, from.slot, { ...flat, ...move });
+          gsap.fromTo('.print-shade', { opacity: 0.11 }, { opacity: 0, ...move }); // room light on the paper, fading as it lifts off
+          gsap.fromTo('#print-backdrop', { opacity: 0 }, { opacity: 1, duration: FLIGHT * 0.85, ease: 'power2.inOut' });
+          gsap.fromTo('.print-meta-row', { opacity: 0 }, { opacity: 1, duration: 0.3, delay: FLIGHT * 0.72 });
+          gsap.fromTo(buttons, { opacity: 0 }, { opacity: 1, duration: 0.3, delay: FLIGHT * 0.72 });
+        } else if (slideDir !== 0) {
+          gsap.fromTo(card, { x: slideDir * 44, opacity: 0.25, scale: 0.96 }, { x: 0, opacity: 1, scale: 1, duration: 0.32, ease: 'power2.out' });
         }
 
-        const card = document.getElementById('print-card');
-        const bg = document.getElementById('print-bg');
-        if (fromWall && card && bg) {
-          const wallRect = getPrintScreenRect(idx);
-          const cardRect = card.getBoundingClientRect();
-          const dx = wallRect.cx - (cardRect.left + cardRect.width * 0.5);
-          const dy = wallRect.cy - (cardRect.top + cardRect.height * 0.5);
-          const startScale = THREE.MathUtils.clamp(Math.min(wallRect.wPx / Math.max(cardRect.width, 1), wallRect.hPx / Math.max(cardRect.height, 1)), 0.05, 0.9);
-          gsap.fromTo(bg, { opacity: 0 }, { opacity: 1, duration: 0.42, ease: 'power2.out' });
-          gsap.fromTo(
-            card,
-            { x: dx, y: dy, scale: startScale, rotation: wallRect.rotDeg, opacity: 0.96 },
-            { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1, duration: 0.54, ease: 'power3.out' }
-          );
-          gsap.fromTo(overlayRoot.querySelectorAll('.hud-close-btn, .nav-arrow-btn'), { opacity: 0 }, { opacity: 1, duration: 0.32, delay: 0.18 });
-        } else if (card && slideDir !== 0) {
-          gsap.fromTo(card, { x: slideDir * 44, opacity: 0.25, scale: 0.96 }, { x: 0, opacity: 1, scale: 1, duration: 0.32, ease: 'power2.out' });
+        // The full-quality photo fades in over the small one once it is ready and the movement is nearly done
+        const loadHq = (url) => {
+          const img = new Image();
+          img.decoding = 'async';
+          img.src = url;
+          return img.decode().then(() => img);
+        };
+        const landed = new Promise((done) => setTimeout(done, fromWall ? FLIGHT * 820 : 120));
+        if (hqUrl) {
+          Promise.all([loadHq(hqUrl), landed]).then(([img]) => {
+            if (token !== printLoadToken || activeMode.type !== 'print') return;
+            img.alt = '';
+            img.draggable = false;
+            img.className = 'print-hq';
+            slot.append(img);
+            gsap.fromTo(img, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: 'none' });
+            // Have the neighbours ready so stepping through is instant
+            [1, -1].forEach((dir) => {
+              const next = config.favorites[stepPrint(idx, dir)];
+              if (next && next.image) new Image().src = hqFor(next.image);
+            });
+          }).catch(() => {}); // the small photo simply stays if the large one cannot load
         }
         document.getElementById('btn-close').onclick = closeToRoom;
         document.getElementById('print-bg').onclick = closeToRoom;
@@ -1687,8 +1759,8 @@
 
         overlayRoot.innerHTML = `
           <button class="hud-close-btn" id="btn-close">✕ <span>Close</span></button>
-          <button class="nav-arrow-btn left" id="btn-prev">‹</button>
-          <button class="nav-arrow-btn right" id="btn-next">›</button>
+          <button class="nav-arrow-btn left" id="btn-prev" aria-label="Previous">‹</button>
+          <button class="nav-arrow-btn right" id="btn-next" aria-label="Next">›</button>
           <div class="telescope-overlay" id="tele-bg">
             <div class="telescope-lens-housing" id="tele-housing">
               <div class="telescope-lens-aperture">
@@ -2217,17 +2289,22 @@
         renderer.setSize(window.innerWidth, window.innerHeight);
         computeHome();
         rebakeWallIfNeeded(applyLayout());
-        if (activeMode.type === 'room' && !isClosing) {
+        if ((activeMode.type === 'room' || activeMode.type === 'print') && !isClosing) {
           if (panTween) { panTween.kill(); panTween = null; }
           gsap.killTweensOf(camera.position);
           gsap.killTweensOf(lookAtTarget);
           applyHome();
         }
         markActive();
-        if (overlayRenderPaused) {
-          camera.lookAt(lookAtTarget);
-          renderer.render(scene, camera);
-        }
+        if (activeMode.type === 'print' && !isClosing) renderPrintOverlay(activeMode.index); // refit the open photo
+        if (overlayRenderPaused) drawRoom();
+      });
+
+      // Phones can drop the 3D picture while the browser is in the background; rebuild what three.js cannot
+      renderer.domElement.addEventListener('webglcontextrestored', () => {
+        buildEnvironment();
+        if (lite.ready) bakeWall();
+        drawRoom();
       });
 
       document.addEventListener('visibilitychange', () => {
@@ -2238,6 +2315,7 @@
       const clock = new THREE.Clock();
       // The room is not drawn while the loading screen covers it, so the logo has the GPU to itself
       let idleSkip = false;
+      let lastDraw = 0;
 
       // Phones only: watch the real frame rate for the first few seconds and lower the drawing
       // resolution one step at a time if it is slow. If a step does not help (for example when the
@@ -2267,6 +2345,11 @@
         requestAnimationFrame(animate);
         if (!roomRevealed || document.hidden || overlayRenderPaused) return;
         checkSpeed(performance.now());
+        // Fast desktop screens (120 Hz and up): the gentle idle sway does not need more than 60 fps
+        if (!LOW_TIER && performance.now() > lastActivity) {
+          if (performance.now() - lastDraw < 12) return;
+        }
+        lastDraw = performance.now();
         // Lighter tier: once nothing has been touched for a moment, the ambient sway runs at half rate
         if (LOW_TIER && performance.now() > lastActivity) {
           idleSkip = !idleSkip;
@@ -2304,7 +2387,7 @@
           const p = prints[i];
           const s = strings[p.colIndex];
           const unclipped = activeMode.type === 'print' && activeMode.index === i;
-          p.group.visible = !unclipped && !p.hidden;
+          showOnWall(p, !unclipped);
           if (p.hidden) continue;
           if (unclipped) continue;
 

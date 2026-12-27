@@ -32,6 +32,7 @@ body,
   position: relative;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background: radial-gradient(circle at 55% 48%, #2a221a 0%, #14100d 100%);
 }
@@ -84,25 +85,73 @@ body,
   pointer-events: none;
 }
 
-.loading-bar-track {
-  width: 160px;
-  height: 2px;
-  background: rgba(243, 239, 231, 0.14);
-  overflow: hidden;
-  border-radius: 2px;
+/* Loading logo: jumps, turns over, lands. Units are cqw = % of the logo's width */
+.dl-stage {
+  position: relative;
+  width: min(58vw, 52vh, 380px);
+  aspect-ratio: 1000 / 418;
+  container-type: inline-size;
+  margin-top: 16vh;
 }
 
-.loading-bar-fill {
+.dl-mover,
+.dl-rot,
+.dl-clip,
+.dl-unclip {
+  position: absolute;
+}
+
+.dl-mover {
+  inset: 0;
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+
+.dl-rot {
+  inset: 0;
+  width: 100%;
   height: 100%;
-  background: var(--warm-gold);
-  transition: width 0.25s ease;
+  overflow: visible;
+  fill: #c9ac52;
+  transform-origin: 50% 50%;
+  will-change: transform;
 }
 
-.loading-label {
-  font-size: 11px;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  opacity: 0.7;
+.dl-dim {
+  opacity: 0.26;
+}
+
+/* Clip window: its top edge is the fill line, and it always stays level with the ground */
+.dl-clip {
+  left: -10cqw;
+  right: -10cqw;
+  top: 50%;
+  height: 120cqw;
+  overflow: hidden;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dl-unclip {
+  left: 10cqw;
+  right: 10cqw;
+  top: -20.9cqw;
+  height: 41.8cqw;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dl-shadow {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  top: calc(100% - 2.5cqw);
+  height: 6cqw;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0));
+}
+
+.loading-error {
+  max-width: 80vw;
+  font-size: 13px;
+  text-align: center;
 }
 
 /* Minimal floating hover tooltip */
@@ -1256,5 +1305,256 @@ body,
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+
+/* ---------------------------------------------------------------------
+   Touch, phone and lighter-tier rules
+   --------------------------------------------------------------------- */
+html,
+body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.print-card-frame {
+  touch-action: pan-y;
+}
+
+.touch-hint {
+  position: fixed;
+  left: 50%;
+  bottom: max(26px, env(safe-area-inset-bottom));
+  z-index: 18;
+  transform: translate(-50%, 10px);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(20, 17, 14, 0.84);
+  border: 1px solid var(--hud-border);
+  color: var(--surface-paper);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.touch-hint.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* Blur behind overlays is the most expensive CSS on weak GPUs; plain dimming reads the same */
+.low-tier .canvas-stage.dimmed {
+  filter: brightness(0.42);
+}
+
+.low-tier .canvas-stage.deep-dimmed {
+  filter: brightness(0.26);
+}
+
+.low-tier .hud-close-btn,
+.low-tier .nav-arrow-btn,
+.low-tier .hover-tooltip,
+.low-tier .album-topbar,
+.low-tier .album-lightbox,
+.low-tier .bento-close-btn,
+.low-tier .bento-lightbox {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.low-tier .hud-close-btn,
+.low-tier .nav-arrow-btn {
+  background: rgba(20, 17, 14, 0.9);
+}
+
+.low-tier .bento-lightbox,
+.low-tier .album-lightbox {
+  background: rgba(14, 12, 10, 0.95);
+}
+
+@media (max-width: 600px) {
+  .hud-close-btn {
+    top: max(14px, env(safe-area-inset-top));
+    right: 14px;
+    padding: 13px 18px;
+  }
+
+  /* Print lightbox: photo takes the full width, arrows sit together under the thumb */
+  .print-overlay {
+    padding: 16px 10px 92px;
+  }
+  .print-card-frame {
+    padding: 12px 12px 14px;
+    gap: 10px;
+    max-width: calc(100vw - 20px);
+  }
+  .print-image-slot img {
+    max-width: calc(100vw - 44px);
+    max-height: 68dvh;
+  }
+  .print-image-slot.landscape {
+    width: calc(100vw - 44px);
+  }
+  .print-image-slot.portrait {
+    height: min(64dvh, 560px);
+  }
+  .print-meta-title {
+    font-size: 18px;
+  }
+  .nav-arrow-btn {
+    top: auto;
+    bottom: max(24px, env(safe-area-inset-bottom));
+    width: 50px;
+    height: 50px;
+    transform: none;
+    font-size: 20px;
+  }
+  .nav-arrow-btn:hover {
+    transform: none;
+  }
+  .nav-arrow-btn.left {
+    left: calc(50% - 62px);
+  }
+  .nav-arrow-btn.right {
+    right: calc(50% - 62px);
+  }
+
+  /* Telescope: viewfinder as large as the width allows, caption above the arrows */
+  .telescope-overlay {
+    gap: 18px;
+    padding-bottom: 86px;
+  }
+  .telescope-lens-housing {
+    width: min(88vw, 58dvh);
+    height: min(88vw, 58dvh);
+    padding: 10px;
+  }
+  .telescope-title {
+    font-size: 21px;
+    padding: 0 16px;
+  }
+  .telescope-dots {
+    gap: 14px;
+  }
+  .telescope-dot,
+  .cam-reel-dot {
+    width: 8px;
+    height: 8px;
+  }
+
+  /* Camera: screen on top, controls in a row below it */
+  .camera-top-deck {
+    padding: 0 22px;
+  }
+  .camera-top-plate {
+    padding: 10px 16px 9px;
+  }
+  .cam-top-engraving {
+    font-size: 9px;
+    letter-spacing: 0.18em;
+  }
+  .camera-leather-deck {
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    padding: 14px 14px 18px;
+  }
+  .camera-lcd-bezel {
+    padding: 7px;
+    border-radius: 15px;
+  }
+  .camera-lcd-screen {
+    width: calc(100vw - 76px);
+    border-radius: 10px;
+  }
+  .camera-dpad-col {
+    min-width: 0;
+    padding: 0;
+  }
+  .cam-thumb-grip,
+  .cam-speaker-grille,
+  .cam-strap-lug {
+    display: none;
+  }
+  .dpad-btn {
+    width: 48px;
+    height: 48px;
+    font-size: 15px;
+  }
+  .dpad-center {
+    width: 54px;
+    height: 54px;
+  }
+  .camera-dpad {
+    gap: 14px;
+    padding: 8px 12px;
+  }
+
+  /* Albums */
+  .bento-title {
+    font-size: clamp(44px, 15vw, 64px);
+  }
+  .bento-close-btn {
+    top: max(12px, env(safe-area-inset-top));
+    right: 12px;
+    width: 46px;
+    height: 46px;
+  }
+  .bento-lightbox,
+  .album-lightbox {
+    padding: 12px;
+  }
+  .bento-lightbox-frame,
+  .bento-lightbox-frame img {
+    max-width: calc(100vw - 24px);
+    max-height: 76dvh;
+  }
+  .album-topbar {
+    padding: 14px 16px;
+  }
+  .album-container {
+    padding: 28px 16px 64px;
+  }
+  .album-day-header {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .album-masonry-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Phones held sideways: keep the camera and telescope inside the short height */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hud-close-btn {
+    top: 12px;
+    right: 14px;
+  }
+  .camera-lcd-screen {
+    width: min(60vw, calc((100dvh - 150px) * 1.5));
+  }
+  .camera-leather-deck {
+    padding: 14px 18px 16px;
+    gap: 18px;
+  }
+  .telescope-overlay {
+    flex-direction: row;
+    gap: 28px;
+  }
+  .telescope-lens-housing {
+    width: min(78dvh, 50vw);
+    height: min(78dvh, 50vw);
+  }
+  .print-overlay {
+    padding: 12px 72px;
+  }
+  .print-image-slot img {
+    max-height: 72dvh;
   }
 }

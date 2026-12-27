@@ -693,13 +693,6 @@ body,
   50% { opacity: 1; }
 }
 
-.cam-top-engraving {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 10px;
-  letter-spacing: 0.26em;
-  color: rgba(238, 232, 222, 0.42);
-  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.75);
-}
 
 .cam-rear-dial {
   width: 54px;
@@ -898,12 +891,6 @@ body,
   box-shadow: 0 0 6px rgba(214, 184, 137, 0.65);
 }
 
-.cam-deck-label {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 9.5px;
-  letter-spacing: 0.2em;
-  color: rgba(243, 239, 231, 0.38);
-}
 
 .cam-speaker-grille {
   display: flex;
@@ -1314,12 +1301,26 @@ body,
    --------------------------------------------------------------------- */
 html,
 body {
+  position: fixed; /* stops phones from dragging the whole page sideways */
+  inset: 0;
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
 }
 
 .print-card-frame {
   touch-action: pan-y;
+}
+
+/* Up/down scrolling inside an open album only; nothing pans the page itself */
+.app-root {
+  touch-action: none;
+}
+
+.bento-overlay,
+.album-overlay {
+  touch-action: pan-y;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
 }
 
 .touch-hint {
@@ -1454,10 +1455,6 @@ body {
   }
   .camera-top-plate {
     padding: 10px 16px 9px;
-  }
-  .cam-top-engraving {
-    font-size: 9px;
-    letter-spacing: 0.18em;
   }
   .camera-leather-deck {
     flex-direction: column;

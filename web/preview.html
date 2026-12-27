@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./src/styles/index.css?v=15" />
+    <link rel="stylesheet" href="./src/styles/index.css?v=16" />
     <script type="importmap">
       {
         "imports": {
@@ -242,7 +242,10 @@
       function markActive(ms = 1500) { lastActivity = Math.max(lastActivity, performance.now() + ms); }
 
       const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, LOW_TIER ? 1.5 : 2));
+      // Phones draw at the screen's own resolution so the small wall photos stay sharp; if a phone
+      // cannot keep up, checkSpeed() steps this down. Other lighter machines stay at 1.5.
+      let pixelRatio = Math.min(window.devicePixelRatio, IS_TOUCH ? 3 : LOW_TIER ? 1.5 : 2);
+      renderer.setPixelRatio(pixelRatio);
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -282,7 +285,7 @@
           f.scale = f.width / natural;
           f.halfH = f.width / aspect / 2;
           f.lift = Math.max(2.57 - f.halfH, f.halfH + 0.12) - HERO_TARGET.y;
-          f.panMax = 0.09; // only a slight lean under the finger, it springs back
+          f.panMax = 0; // everything is on screen, so the room stays locked in place
           return f;
         }
         if (natural < ROOM_WIDTH) {
@@ -306,7 +309,7 @@
         );
       }
       function homeTarget() {
-        return new THREE.Vector3(HERO_TARGET.x + view.panX * (view.tall ? 0.3 : 1), HERO_TARGET.y + view.lift, HERO_TARGET.z);
+        return new THREE.Vector3(HERO_TARGET.x + view.panX, HERO_TARGET.y + view.lift, HERO_TARGET.z);
       }
       function applyHome() {
         camera.position.copy(homePos());
@@ -451,7 +454,7 @@
         const r = wallRegionNeeded();
         const w = r.x1 - r.x0;
         const h = r.y1 - r.y0;
-        const texels = Math.min(IS_TOUCH ? 1536 : 2048, renderer.capabilities.maxTextureSize) / Math.max(w, h);
+        const texels = Math.min(2048, renderer.capabilities.maxTextureSize) / Math.max(w, h);
         if (lite.rt) lite.rt.dispose();
         lite.rt = new THREE.WebGLRenderTarget(Math.round(w * texels), Math.round(h * texels), {
           type: THREE.HalfFloatType,
@@ -550,6 +553,9 @@
         const W = wideLayout;
 
         // Start from the wide room every time
+        if (nudge) { nudge.kill(); nudge = null; }
+        if (telePivot && activeMode.type === 'room') telePivot.rotation.copy(telePivotRestRot);
+        if (camProp && activeMode.type === 'room') camProp.rotation.copy(camPropRest.rot);
         setHoveredBook(null);
         setHoveredProp(null);
         W.props.forEach(({ o, pos, scale }) => {
@@ -701,6 +707,7 @@
           renderer.render(scene, camera);
           const revealIn = window.dlLoader.finish(() => {
             roomRevealed = true;
+            scheduleNudge(1600);
             clock.getDelta();
           });
           if (hintEl && (view.panMax > 0.001 || IS_TOUCH)) {
@@ -855,7 +862,18 @@
               : fav.image;
             thumbTex = texLoader.load(thumbUrl);
             thumbTex.colorSpace = THREE.SRGBColorSpace;
+            thumbTex.anisotropy = maxAniso;
             innerMat = new THREE.MeshStandardMaterial({ map: thumbTex, roughness: 0.62 });
+            if (IS_TOUCH) {
+              // Read a more detailed level of each photo than the default, which is soft at thumbnail size
+              innerMat.onBeforeCompile = (shader) => {
+                shader.fragmentShader = shader.fragmentShader.replace(
+                  '#include <map_fragment>',
+                  THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'texture2D( map, vMapUv, -0.8 )')
+                );
+              };
+              innerMat.customProgramCacheKey = () => 'sharp-print-v1';
+            }
           }
           const inner = new THREE.Mesh(isLand ? geoInnerLand : geoInnerPort, innerMat);
           inner.position.set(0, -h / 2 + 0.001, 0.0009);
@@ -947,6 +965,92 @@
         }
       }
 
+      // ---------------------------------------------------------------------
+      // Touch screens have no hover, so the objects show they can be opened by moving on their own,
+      // one at a time: the telescope wiggles, a book slides out, the camera tilts.
+      // ---------------------------------------------------------------------
+      let nudge = null;
+      let nudgeTimer = null;
+      let nudgeStep = 0;
+      let openedOnce = false;
+      const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      function playNudge() {
+        const bookNames = ['Book_Goa', 'Book_NewYork', 'Book_Ladakh', 'Book_Utah', 'Book_Thailand'];
+        const turn = nudgeStep % 3;
+        const tl = gsap.timeline();
+        if (turn === 0 && telePivot && telePivotRestRot) {
+          const z = telePivotRestRot.z;
+          tl.to(telePivot.rotation, { z: z + 0.13, duration: 0.34, ease: 'power2.out' })
+            .to(telePivot.rotation, { z: z - 0.05, duration: 0.3, ease: 'sine.inOut' })
+            .to(telePivot.rotation, { z: z + 0.04, duration: 0.26, ease: 'sine.inOut' })
+            .to(telePivot.rotation, { z, duration: 0.3, ease: 'sine.out' });
+        } else if (turn === 1) {
+          const name = bookNames[Math.floor(nudgeStep / 3) % bookNames.length];
+          const book = roomRoot.getObjectByName(name);
+          const rest = bookRestPos[name];
+          if (book && rest) {
+            tl.to(book.position, { x: rest.x - 0.03, z: rest.z + 0.05, duration: 0.36, ease: 'power2.out' })
+              .to(book.position, { x: rest.x, z: rest.z, duration: 0.6, ease: 'back.out(2.2)' }, '+=0.12');
+          }
+        } else if (turn === 2 && camProp && camPropRest) {
+          const { pos, rot } = camPropRest;
+          tl.to(camProp.rotation, { x: rot.x - 0.16, z: rot.z + 0.07, duration: 0.34, ease: 'power2.out' })
+            .to(camProp.position, { y: pos.y + 0.014, duration: 0.34, ease: 'power2.out' }, 0)
+            .to(camProp.rotation, { x: rot.x, z: rot.z, duration: 0.6, ease: 'back.out(2.2)' }, 0.5)
+            .to(camProp.position, { y: pos.y, duration: 0.42, ease: 'power2.in' }, 0.46);
+        }
+        nudgeStep++;
+        markActive(tl.duration() * 1000 + 300);
+        nudge = tl;
+        tl.eventCallback('onComplete', () => { nudge = null; });
+      }
+      function scheduleNudge(delay) {
+        clearTimeout(nudgeTimer);
+        if (!IS_TOUCH || calmMotion) return;
+        nudgeTimer = setTimeout(() => {
+          if (activeMode.type === 'room' && !isClosing && !drag && !document.hidden && !gsap.isTweening(camera.position)) playNudge();
+          // Lively until something has been opened, then only an occasional reminder
+          scheduleNudge(openedOnce ? 5000 : 2300);
+        }, delay);
+      }
+      function stopNudge() {
+        if (!nudge) return;
+        nudge.kill();
+        nudge = null;
+        if (telePivot && telePivotRestRot) gsap.to(telePivot.rotation, { z: telePivotRestRot.z, duration: 0.2 });
+        if (camProp && camPropRest) {
+          gsap.to(camProp.rotation, { x: camPropRest.rot.x, z: camPropRest.rot.z, duration: 0.2 });
+          gsap.to(camProp.position, { y: camPropRest.pos.y, duration: 0.2 });
+        }
+        Object.keys(bookRestPos).forEach((name) => {
+          const book = roomRoot && roomRoot.getObjectByName(name);
+          if (book) gsap.to(book.position, { x: bookRestPos[name].x, z: bookRestPos[name].z, duration: 0.2 });
+        });
+      }
+
+      // On touch, a tap anywhere on or just around an object counts, not only on its exact shape
+      const _box = new THREE.Box3();
+      function touchTarget(px, py) {
+        const books = Object.keys(BOOK_MESH_TO_ALBUM);
+        let best = null;
+        ['Prop_Telescope', 'Prop_Camera', ...books].forEach((name) => {
+          const obj = roomRoot && roomRoot.getObjectByName(name);
+          if (!obj) return;
+          _box.setFromObject(obj);
+          let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+          for (let i = 0; i < 8; i++) {
+            _tmpVec.set(i & 1 ? _box.max.x : _box.min.x, i & 2 ? _box.max.y : _box.min.y, i & 4 ? _box.max.z : _box.min.z).project(camera);
+            const x = (_tmpVec.x * 0.5 + 0.5) * window.innerWidth;
+            const y = (-_tmpVec.y * 0.5 + 0.5) * window.innerHeight;
+            x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+          }
+          const away = Math.hypot(Math.max(x0 - px, 0, px - x1), Math.max(y0 - py, 0, py - y1));
+          const centre = Math.hypot(px - (x0 + x1) / 2, py - (y0 + y1) / 2) * 0.01; // breaks ties between books
+          if (away <= 18 && (!best || away + centre < best.score)) best = { score: away + centre, obj };
+        });
+        return best && resolveTarget(best.obj);
+      }
+
       function resolveTarget(obj) {
         let cur = obj;
         while (cur) {
@@ -1035,21 +1139,19 @@
         pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
         pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
         pointerDirty = true;
-        if (drag && e.pointerId === drag.id && view.panMax > 0.001) {
+        if (drag && e.pointerId === drag.id) {
           const dx = e.clientX - drag.x;
-          if (!drag.moved && Math.hypot(dx, e.clientY - drag.y) > 7) {
+          if (!drag.moved && Math.hypot(dx, e.clientY - drag.y) > (view.panMax > 0.001 ? 7 : 14)) {
             drag.moved = true;
             if (hintEl) hintEl.classList.remove('visible');
           }
-          if (drag.moved && !gsap.isTweening(camera.position)) {
+          if (drag.moved && view.panMax > 0.001 && !gsap.isTweening(camera.position)) {
             const now = performance.now();
             const mPerPx = view.width / window.innerWidth;
             drag.vel = THREE.MathUtils.lerp(drag.vel, ((e.clientX - drag.lastX) * mPerPx) / Math.max(now - drag.lastT, 1), 0.5);
             drag.lastX = e.clientX;
             drag.lastT = now;
-            view.panX = view.tall
-              ? -view.panMax * Math.tanh((dx * mPerPx) / 0.35 - Math.atanh(THREE.MathUtils.clamp(drag.panStart / view.panMax, -0.95, 0.95)))
-              : THREE.MathUtils.clamp(drag.panStart - dx * mPerPx, -view.panMax, view.panMax);
+            view.panX = THREE.MathUtils.clamp(drag.panStart - dx * mPerPx, -view.panMax, view.panMax);
             applyHome();
           }
         }
@@ -1061,10 +1163,7 @@
           suppressClick = true;
           setTimeout(() => { suppressClick = false; }, 350);
           const glide = THREE.MathUtils.clamp(view.panX - drag.vel * 220, -view.panMax, view.panMax);
-          if (view.tall) {
-            markActive(2200);
-            panTween = gsap.to(view, { panX: 0, duration: 1.1, ease: 'power3.out', onUpdate: applyHome });
-          } else if (performance.now() - drag.lastT < 80 && Math.abs(glide - view.panX) > 0.004 && activeMode.type === 'room') {
+          if (performance.now() - drag.lastT < 80 && Math.abs(glide - view.panX) > 0.004 && activeMode.type === 'room') {
             markActive(2200);
             panTween = gsap.to(view, { panX: glide, duration: 0.55, ease: 'power3.out', onUpdate: applyHome });
           }
@@ -1088,19 +1187,22 @@
         raycaster.setFromCamera(pointer, camera);
 
         const hits = raycaster.intersectObjects(interactiveTargets, false);
+        let found = null;
         for (const h of hits) {
-          const found = resolveTarget(h.object);
-          if (found) {
-            setHoveredBook(null);
-            setHoveredProp(null);
-            document.body.style.cursor = 'default';
-            if (found.kind === 'print') openPrint(found.index);
-            else if (found.kind === 'telescope') openTelescope();
-            else if (found.kind === 'book') openBook(found.id);
-            else if (found.kind === 'camera') openCamera();
-            break;
-          }
+          found = resolveTarget(h.object);
+          if (found) break;
         }
+        if (!found && IS_TOUCH) found = touchTarget(e.clientX, e.clientY);
+        if (!found) return;
+        openedOnce = true;
+        stopNudge();
+        setHoveredBook(null);
+        setHoveredProp(null);
+        document.body.style.cursor = 'default';
+        if (found.kind === 'print') openPrint(found.index);
+        else if (found.kind === 'telescope') openTelescope();
+        else if (found.kind === 'book') openBook(found.id);
+        else if (found.kind === 'camera') openCamera();
       });
 
       // Camera & Prop GSAP transitions
@@ -1875,7 +1977,6 @@
                     </div>
                     <div class="cam-status-led" id="cam-status-led" title="Playback status"></div>
                   </div>
-                  <div class="cam-top-engraving">X-STUDIO · 35MM</div>
                   <div class="cam-rear-dial" aria-hidden="true"></div>
                 </div>
 
@@ -1896,7 +1997,6 @@
                         <button class="dpad-btn" id="dp-right" aria-label="Next video">▶</button>
                       </div>
                       <div class="cam-reel-dots">${dotsMarkup}</div>
-                      <span class="cam-deck-label">PLAYBACK</span>
                     </div>
                     <div class="cam-speaker-grille" aria-hidden="true">
                       <span></span><span></span><span></span><span></span><span></span>
@@ -2138,9 +2238,35 @@
       const clock = new THREE.Clock();
       // The room is not drawn while the loading screen covers it, so the logo has the GPU to itself
       let idleSkip = false;
+
+      // Phones only: watch the real frame rate for the first few seconds and lower the drawing
+      // resolution one step at a time if it is slow. If a step does not help (for example when the
+      // phone itself is holding every page at 30 fps to save battery), sharpness is put back.
+      const speed = { last: 0, gaps: [], before: 0, from: 0, done: !IS_TOUCH };
+      function checkSpeed(now) {
+        const gap = now - speed.last;
+        speed.last = now;
+        if (speed.done || activeMode.type !== 'room' || gap > 250) return;
+        speed.gaps.push(gap);
+        if (speed.gaps.length < 60) return;
+        const typical = speed.gaps.slice(15).sort((a, b) => a - b)[22];
+        speed.gaps = [];
+        const set = (r) => { pixelRatio = r; renderer.setPixelRatio(r); };
+        if (speed.before && typical > speed.before * 0.85) {
+          set(speed.from);
+          speed.done = true;
+        } else if (typical > 24 && pixelRatio > 1.5) {
+          speed.before = typical;
+          speed.from = pixelRatio;
+          set(Math.max(1.5, pixelRatio - 0.75));
+        } else {
+          speed.done = true;
+        }
+      }
       function animate() {
         requestAnimationFrame(animate);
         if (!roomRevealed || document.hidden || overlayRenderPaused) return;
+        checkSpeed(performance.now());
         // Lighter tier: once nothing has been touched for a moment, the ambient sway runs at half rate
         if (LOW_TIER && performance.now() > lastActivity) {
           idleSkip = !idleSkip;

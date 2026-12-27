@@ -1,4 +1,4 @@
-// Builds the two web models from public/models/room.glb (the source, never loaded by the site):
+// Builds the two web models from tools/source/room.glb (the source; kept outside public so it is not uploaded with the site):
 //   room-hi.glb    desktops: same texture sizes, lighter books, better compression
 //   room-lite.glb  phones and weaker machines: smaller textures, simpler meshes
 // Usage (from the web folder):  node tools/make-lite.mjs
@@ -9,7 +9,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import draco3d from 'draco3dgltf';
 import sharp from 'sharp';
 
-const SRC = process.argv[2] || 'public/models/room.glb';
+const SRC = process.argv[2] || 'tools/source/room.glb';
 const DIR = process.argv[3] || 'public/models';
 
 // Objects left out of both models

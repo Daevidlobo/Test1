@@ -4,7 +4,7 @@ The site itself has no build step. These scripts are only needed when the 3D roo
 
 ## The 3D models: make-lite.mjs
 
-`public/models/room.glb` is the source and is never loaded by the site. The script makes two versions from it:
+`tools/source/room.glb` is the source. It is not part of the live site. The script makes two versions from it in `public/models`:
 
 - `room-hi.glb` for desktops
 - `room-lite.glb` for phones, tablets and weaker machines

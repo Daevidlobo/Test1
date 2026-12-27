@@ -7,7 +7,7 @@
     <meta name="description" content="Travel photography by David Lobo: Goa, Utah, New York, Thailand and Ladakh." />
     <meta name="theme-color" content="#14110e" />
     <link rel="icon" href="./public/favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./src/styles/index.css?v=17" />
+    <link rel="stylesheet" href="./src/styles/index.css?v=18" />
     <script>
       // Which version this device gets, decided before anything downloads so the right model starts straight away.
       // Add ?quality=lite or ?quality=high to the address to force either one when testing.
@@ -260,12 +260,26 @@
       let lastActivity = performance.now() + 2500;
       function markActive(ms = 1500) { lastActivity = Math.max(lastActivity, performance.now() + ms); }
 
+      // The size of the area the room is really drawn in. Everything below uses this and never
+      // window.innerWidth/innerHeight: on phones those can be out of date, for example while the keyboard
+      // or address bar is still closing as the page opens, which left the room stretched and cut off.
+      const area = { w: 1, h: 1 };
+      function measureArea() {
+        const w = stageEl.clientWidth || window.innerWidth;
+        const h = stageEl.clientHeight || window.innerHeight;
+        if (!w || !h || (w === area.w && h === area.h)) return false;
+        area.w = w;
+        area.h = h;
+        return true;
+      }
+      measureArea();
+
       const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
       // Phones draw at the screen's own resolution so the small wall photos stay sharp; if a phone
       // cannot keep up, checkSpeed() steps this down. Other lighter machines stay at 1.5.
       let pixelRatio = Math.min(window.devicePixelRatio, IS_TOUCH ? 3 : LOW_TIER ? 1.5 : 2);
       renderer.setPixelRatio(pixelRatio);
-      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setSize(area.w, area.h);
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -287,7 +301,7 @@
       buildEnvironment();
       scene.environmentIntensity = 0.32;
 
-      const camera = new THREE.PerspectiveCamera(27.1, window.innerWidth / window.innerHeight, 0.05, 30);
+      const camera = new THREE.PerspectiveCamera(27.1, area.w / area.h, 0.05, 30);
       const lookAtTarget = HERO_TARGET.clone();
 
       // Home framing. Wide screens keep the original hero shot. Narrow screens (portrait phones)
@@ -295,18 +309,55 @@
       const HERO_OFFSET = HERO_POS.clone().sub(HERO_TARGET);
       const ROOM_WIDTH = 2.3;
       const view = { panX: 0, panMax: 0, width: ROOM_WIDTH, scale: 1, lift: 0 };
-      const TALL_ASPECT = 0.7;
+      // Upright screens narrower than this get the vertical room (phones, small tablets, folding phones)
+      const TALL_ASPECT = 0.97;
+      const TALL = {
+        minHeight: 1.82, // least room height that must stay visible, in metres
+        ropeScale: 0.48, strings: 6, stringGap: 0.163,
+        telescope: { x: -0.315, y: 0.735, z: 0.33, scale: 0.59, tube: 1.2, top: 1.245 },
+        table: 0.82, booksShift: 0.28, cameraShift: 0.075,
+        hide: ['Prop_RightShelf', 'Prop_ShelfLamp', 'Prop_ShelfPlant', 'Prop_Monstera'],
+      };
+      const TILT = Math.atan2(HERO_OFFSET.y, HERO_OFFSET.z);
+      const HALF_FOV = Math.tan(THREE.MathUtils.degToRad(27.1 / 2));
+      // How far down the screen (0 top, 1 bottom) a point at height y and depth z appears
+      function screenY(y, z, targetY, scale) {
+        const dy = y - targetY - HERO_OFFSET.y * scale;
+        const dz = HERO_OFFSET.z * scale - z;
+        const up = dy * Math.cos(TILT) + dz * Math.sin(TILT);
+        const depth = dz * Math.cos(TILT) - dy * Math.sin(TILT);
+        return 0.5 - up / (depth * HALF_FOV) / 2;
+      }
+      // Value between lo and hi where fn crosses zero (fn must run in one direction)
+      function solve(fn, lo, hi) {
+        const rising = fn(hi) > fn(lo);
+        for (let i = 0; i < 28; i++) {
+          const mid = (lo + hi) / 2;
+          if (fn(mid) > 0 === rising) hi = mid; else lo = mid;
+        }
+        return (lo + hi) / 2;
+      }
       function frameFor(w, h) {
         const aspect = w / h;
         const natural = 2 * HERO_OFFSET.length() * Math.tan(THREE.MathUtils.degToRad(27.1 / 2)) * aspect;
         const f = { width: natural, scale: 1, panMax: 0, tall: aspect < TALL_ASPECT };
         if (f.tall) {
-          // Upright phones: the room is rearranged to fit (see applyLayout), so frame all of it.
-          // The rope stays at the top edge; taller screens simply show more under the table.
-          f.width = Math.max(1.08, 2.14 * aspect);
+          // The vertical room is fitted to the exact shape of the screen: table anchored near the bottom,
+          // rope near the top, and the photo rows spread evenly over whatever height is left between.
+          // Squarer screens step back a little and spread everything sideways instead.
+          f.width = Math.max(1.08, TALL.minHeight * aspect);
           f.scale = f.width / natural;
           f.halfH = f.width / aspect / 2;
-          f.lift = Math.max(2.57 - f.halfH, f.halfH + 0.12) - HERO_TARGET.y;
+          f.spread = f.width / 1.08;
+          const roomy = THREE.MathUtils.clamp((f.halfH * 2 - TALL.minHeight) / 0.56, 0, 1);
+          const tableAt = 0.945 - 0.08 * roomy; // where the table's front edge sits
+          const targetY = solve((t) => screenY(0.704, 0.7, t, f.scale) - tableAt, 0.4, 3);
+          f.lift = targetY - HERO_TARGET.y;
+          f.rope = solve((y) => screenY(y, 0.014, targetY, f.scale) - 0.04, 0.5, 4);
+          // The lowest photos stop a little above the telescope
+          const photosEnd = screenY(TALL.telescope.top, 0.4, targetY, f.scale) - 0.03;
+          const lowest = solve((y) => screenY(y, 0.026, targetY, f.scale) - photosEnd, 0.5, 4);
+          f.rowGap = (f.rope - 0.045 - 0.058 - 0.128 - lowest) / 4;
           f.panMax = 0; // everything is on screen, so the room stays locked in place
           return f;
         }
@@ -320,7 +371,7 @@
         return f;
       }
       function computeHome() {
-        Object.assign(view, frameFor(window.innerWidth, window.innerHeight));
+        Object.assign(view, frameFor(area.w, area.h));
         view.panX = THREE.MathUtils.clamp(view.panX, -view.panMax, view.panMax);
       }
       function homePos() {
@@ -456,7 +507,7 @@
       // ---------------------------------------------------------------------
       const lite = { ready: false, region: null, rt: null, plane: null, shadowPlane: null, frame: 0 };
       function wallRegionNeeded() {
-        const frames = [frameFor(window.innerWidth, window.innerHeight)];
+        const frames = [frameFor(area.w, area.h)];
         const r = { x0: 0, x1: 0, y0: Infinity, y1: -Infinity };
         frames.forEach((f) => {
           r.x1 = Math.max(r.x1, f.width / 2 + f.panMax + 0.3);
@@ -520,8 +571,8 @@
           lite.shadowPlane.receiveShadow = true;
           scene.add(lite.shadowPlane);
         }
-        lite.shadowPlane.scale.y = view.tall ? 1.65 : 1;
-        lite.shadowPlane.position.y = view.tall ? 1.88 : 1.42;
+        lite.shadowPlane.scale.set(view.tall ? view.spread : 1, view.tall ? 1.75 : 1, 1);
+        lite.shadowPlane.position.y = view.tall ? view.rope - 0.6 : 1.42;
         lite.plane.material.map = lite.rt.texture;
         lite.plane.material.needsUpdate = true;
         lite.plane.scale.set(w, h, 1);
@@ -546,22 +597,17 @@
       // photos on 6 strings from the top edge, telescope on the table, no shelf, lamp or floor plant.
       // Runs again when the phone is turned, and puts everything back for wide screens.
       // ---------------------------------------------------------------------
-      const TALL = {
-        rope: 2.47, ropeScale: 0.48, strings: 6, stringGap: 0.163, stringLength: 1.05, rowGap: 0.236,
-        telescope: { x: -0.325, y: 0.735, z: 0.33, scale: 0.59, tube: 1.2 },
-        table: 0.82, booksShift: 0.28, cameraShift: 0.075,
-        hide: ['Prop_RightShelf', 'Prop_ShelfLamp', 'Prop_ShelfPlant', 'Prop_Monstera'],
-      };
-      let layoutTall = false;
+      let layoutKey = '';
       let wideLayout = null;
       let booksShift = 0;
       function applyLayout() {
-        if (!roomRoot || (wideLayout && layoutTall === view.tall)) return false;
+        const key = view.tall ? [view.spread, view.rope, view.rowGap].map((v) => v.toFixed(3)).join() : 'wide';
+        if (!roomRoot || key === layoutKey) return false;
+        layoutKey = key;
         const get = (n) => roomRoot.getObjectByName(n);
         const books = Object.keys(BOOK_MESH_TO_ALBUM);
-        const cameraSet = ['Prop_Camera'];
         if (!wideLayout) {
-          const names = [...books, ...cameraSet, ...TALL.hide, 'Desk_Top', 'Desk_Legs', 'Prop_Telescope', 'Tele_TubePivot'];
+          const names = [...books, 'Prop_Camera', ...TALL.hide, 'Desk_Top', 'Desk_Legs', 'Prop_Telescope', 'Tele_TubePivot'];
           wideLayout = {
             props: names.map(get).filter(Boolean).map((o) => ({ o, pos: o.position.clone(), scale: o.scale.clone() })),
             rests: books.map((n) => [n, bookRestPos[n] && bookRestPos[n].clone()]),
@@ -571,7 +617,6 @@
             leftLamp: warmLeftLamp.position.clone(), leftPower: warmLeftLamp.intensity, rightPower: warmRightShelfLamp.intensity,
           };
         }
-        layoutTall = view.tall;
         const W = wideLayout;
 
         // Start from the wide room every time
@@ -599,14 +644,16 @@
         warmRightShelfLamp.intensity = W.rightPower;
         booksShift = 0;
 
-        if (layoutTall) {
-          const ropeY = (x) => TALL.rope - 0.045 * (1 - Math.pow(x / (1.16 * TALL.ropeScale), 2));
+        if (view.tall) {
+          const wide = view.spread;
+          const ropeWidth = TALL.ropeScale * wide;
+          const ropeY = (x) => view.rope - 0.045 * (1 - Math.pow(x / (1.16 * ropeWidth), 2));
           strings.forEach((st, c) => {
             st.shown = c < TALL.strings;
             if (!st.shown) return;
-            st.x = (c - (TALL.strings - 1) / 2) * TALL.stringGap;
+            st.x = (c - (TALL.strings - 1) / 2) * TALL.stringGap * wide;
             st.yTop = ropeY(st.x);
-            st.yBot = st.yTop - TALL.stringLength - (c % 3) * 0.02;
+            st.yBot = st.yTop - view.rowGap * 4 - 0.106 - (c % 3) * 0.02;
           });
           let n = 0;
           prints.forEach((pr) => {
@@ -617,25 +664,25 @@
             n++;
             pr.colIndex = c;
             pr.x = strings[c].x;
-            pr.pivotY = strings[c].yTop - 0.05 - row * TALL.rowGap + (((c * 7 + row * 3) % 5) - 2) * 0.004;
+            pr.pivotY = strings[c].yTop - 0.05 - row * view.rowGap + (((c * 7 + row * 3) % 5) - 2) * 0.004;
           });
-          topTwine.scale.x = TALL.ropeScale;
-          topTwine.position.y = TALL.rope - 1.81;
+          topTwine.scale.x = ropeWidth;
+          topTwine.position.y = view.rope - 1.81;
           wakePlane.scale.y = 1.5;
-          wakePlane.position.y = 1.9;
+          wakePlane.position.y = view.rope - 0.55;
 
           TALL.hide.forEach((name) => { const o = get(name); if (o) o.visible = false; });
-          get('Desk_Top').scale.x *= TALL.table;
-          get('Desk_Legs').scale.x *= TALL.table;
-          get('Desk_Legs').position.x *= TALL.table;
+          get('Desk_Top').scale.x *= TALL.table * wide;
+          get('Desk_Legs').scale.x *= TALL.table * wide;
+          get('Desk_Legs').position.x *= TALL.table * wide;
           const tele = get('Prop_Telescope');
-          tele.position.set(TALL.telescope.x, TALL.telescope.y, TALL.telescope.z);
+          tele.position.set(TALL.telescope.x * wide, TALL.telescope.y, TALL.telescope.z);
           tele.scale.multiplyScalar(TALL.telescope.scale);
           get('Tele_TubePivot').scale.multiplyScalar(TALL.telescope.tube);
-          booksShift = TALL.booksShift;
+          booksShift = TALL.booksShift + 0.03 * (wide - 1);
           books.forEach((name) => { get(name).position.x += booksShift; bookRestPos[name].x += booksShift; });
-          cameraSet.forEach((name) => { get(name).position.x += TALL.cameraShift; });
-          camPropRest.pos.x += TALL.cameraShift;
+          camPropRest.pos.x = (camPropRest.pos.x + TALL.cameraShift) * wide;
+          camProp.position.x = camPropRest.pos.x;
           warmLeftLamp.position.set(-0.8, 1.2, 0.35);
           warmLeftLamp.intensity = W.leftPower * 0.8;
           warmRightShelfLamp.intensity = 0;
@@ -739,13 +786,16 @@
           }
           renderer.render(scene, camera);
           const revealIn = window.dlLoader.finish(() => {
+            refit();
             roomRevealed = true;
             scheduleNudge(4000);
             clock.getDelta();
           });
           if (hintEl && (view.panMax > 0.001 || IS_TOUCH)) {
-            if (view.tall || view.panMax <= 0.001) hintEl.textContent = 'Tap a photo, book or object to open it.';
-            setTimeout(() => hintEl.classList.add('visible'), revealIn + 700);
+            setTimeout(() => {
+              if (view.panMax <= 0.001) hintEl.textContent = 'Tap a photo, book or object to open it.';
+              hintEl.classList.add('visible');
+            }, revealIn + 700);
             setTimeout(() => hintEl.classList.remove('visible'), revealIn + 7000);
           }
         },
@@ -1071,8 +1121,8 @@
           let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
           for (let i = 0; i < 8; i++) {
             _tmpVec.set(i & 1 ? _box.max.x : _box.min.x, i & 2 ? _box.max.y : _box.min.y, i & 4 ? _box.max.z : _box.min.z).project(camera);
-            const x = (_tmpVec.x * 0.5 + 0.5) * window.innerWidth;
-            const y = (-_tmpVec.y * 0.5 + 0.5) * window.innerHeight;
+            const x = (_tmpVec.x * 0.5 + 0.5) * area.w;
+            const y = (-_tmpVec.y * 0.5 + 0.5) * area.h;
             x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
           }
           const away = Math.hypot(Math.max(x0 - px, 0, px - x1), Math.max(y0 - py, 0, py - y1));
@@ -1159,16 +1209,16 @@
         markActive();
         if (panTween) { panTween.kill(); panTween = null; }
         drag = { id: e.pointerId, x: e.clientX, y: e.clientY, panStart: view.panX, moved: false, lastX: e.clientX, lastT: performance.now(), vel: 0 };
-        pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-        pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        pointer.x = (e.clientX / area.w) * 2 - 1;
+        pointer.y = -(e.clientY / area.h) * 2 + 1;
         pointerDirty = true;
       });
 
       window.addEventListener('pointermove', (e) => {
         if (activeMode.type !== 'room') return;
         markActive();
-        pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-        pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        pointer.x = (e.clientX / area.w) * 2 - 1;
+        pointer.y = -(e.clientY / area.h) * 2 + 1;
         pointerDirty = true;
         if (drag && e.pointerId === drag.id) {
           const dx = e.clientX - drag.x;
@@ -1178,7 +1228,7 @@
           }
           if (drag.moved && view.panMax > 0.001 && !gsap.isTweening(camera.position)) {
             const now = performance.now();
-            const mPerPx = view.width / window.innerWidth;
+            const mPerPx = view.width / area.w;
             drag.vel = THREE.MathUtils.lerp(drag.vel, ((e.clientX - drag.lastX) * mPerPx) / Math.max(now - drag.lastT, 1), 0.5);
             drag.lastX = e.clientX;
             drag.lastT = now;
@@ -1213,8 +1263,8 @@
         if (activeMode.type !== 'room') return;
         if (suppressClick) { suppressClick = false; return; }
         if (hintEl) hintEl.classList.remove('visible');
-        pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-        pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        pointer.x = (e.clientX / area.w) * 2 - 1;
+        pointer.y = -(e.clientY / area.h) * 2 + 1;
         raycaster.setFromCamera(pointer, camera);
 
         const hits = raycaster.intersectObjects(interactiveTargets, false);
@@ -1286,7 +1336,7 @@
 
       function getPrintScreenRect(idx) {
         const p = prints[idx];
-        if (!p) return { cx: window.innerWidth * 0.5, cy: window.innerHeight * 0.5, wPx: 80, hPx: 80, rotDeg: 0 };
+        if (!p) return { cx: area.w * 0.5, cy: area.h * 0.5, wPx: 80, hPx: 80, rotDeg: 0 };
         p.group.updateMatrixWorld(true);
         const hw = p.w * 0.5;
         _cornerVecs[0].set(-hw, 0, 0).applyMatrix4(p.group.matrixWorld).project(camera);
@@ -1295,8 +1345,8 @@
         _cornerVecs[3].set(hw, -p.h, 0).applyMatrix4(p.group.matrixWorld).project(camera);
 
         const pts = _cornerVecs.map((v) => ({
-          x: (v.x * 0.5 + 0.5) * window.innerWidth,
-          y: (-v.y * 0.5 + 0.5) * window.innerHeight,
+          x: (v.x * 0.5 + 0.5) * area.w,
+          y: (-v.y * 0.5 + 0.5) * area.h,
         }));
         const cx = (pts[0].x + pts[1].x + pts[2].x + pts[3].x) * 0.25;
         const cy = (pts[0].y + pts[1].y + pts[2].y + pts[3].y) * 0.25;
@@ -1463,9 +1513,9 @@
       }
 
       function getPrintTargetSize(idx, cur) {
-        const narrow = window.innerWidth <= 600;
-        const maxW = narrow ? window.innerWidth - 44 : Math.min(window.innerWidth * 0.86, 1280);
-        const maxH = window.innerHeight * (narrow ? 0.68 : 0.80);
+        const narrow = area.w <= 600;
+        const maxW = narrow ? area.w - 44 : Math.min(area.w * 0.86, 1280);
+        const maxH = area.h * (narrow ? 0.68 : 0.80);
         const p = prints[idx];
         let aspect = cur.orientation === 'portrait' ? 3 / 4 : 3 / 2;
         const texImg = p && p.thumbTex && p.thumbTex.image;
@@ -1487,7 +1537,7 @@
         const token = ++printLoadToken;
         const thumbUrl = (p && p.thumbUrl) || cur.image || '';
         // Small screens get the 1280px copy, large screens the 2560px one
-        const smallScreen = Math.min(window.innerWidth, window.innerHeight) <= 600;
+        const smallScreen = Math.min(area.w, area.h) <= 600;
         const hqFor = (src) => (smallScreen
           ? src.replace('/photos/wall/', '/photos/wall-1280/')
           : src.replace('/photos/wall/', '/photos/wall-2560/').replace(/\.jpg$/, '.webp'));
@@ -2141,8 +2191,8 @@
         let dx = 0, dy = 0;
         if (tile) {
           const r = tile.getBoundingClientRect();
-          dx = r.left + r.width * 0.5 - window.innerWidth * 0.5;
-          dy = r.top + r.height * 0.5 - window.innerHeight * 0.5;
+          dx = r.left + r.width * 0.5 - area.w * 0.5;
+          dy = r.top + r.height * 0.5 - area.h * 0.5;
         }
         gsap.to(lb, { opacity: 0, duration: 0.28, ease: 'power2.inOut', onComplete: () => lb.remove() });
         if (frame) gsap.to(frame, { x: dx, y: dy, scale: 0.22, opacity: 0.2, duration: 0.28, ease: 'power2.inOut' });
@@ -2173,8 +2223,8 @@
           let dx = 0, dy = 0;
           if (tile) {
             const r = tile.getBoundingClientRect();
-            dx = r.left + r.width * 0.5 - window.innerWidth * 0.5;
-            dy = r.top + r.height * 0.5 - window.innerHeight * 0.5;
+            dx = r.left + r.width * 0.5 - area.w * 0.5;
+            dy = r.top + r.height * 0.5 - area.h * 0.5;
           }
           gsap.fromTo(lb, { opacity: 0 }, { opacity: 1, duration: 0.34, ease: 'power2.out' });
           gsap.fromTo(frame, { x: dx, y: dy, scale: 0.22, opacity: 0.4 }, { x: 0, y: 0, scale: 1, opacity: 1, duration: 0.46, ease: 'power3.out' });
@@ -2283,10 +2333,10 @@
         }
       });
 
-      window.addEventListener('resize', () => {
-        camera.aspect = window.innerWidth / window.innerHeight;
+      function fitToScreen() {
+        camera.aspect = area.w / area.h;
         camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setSize(area.w, area.h);
         computeHome();
         rebakeWallIfNeeded(applyLayout());
         if ((activeMode.type === 'room' || activeMode.type === 'print') && !isClosing) {
@@ -2298,7 +2348,13 @@
         markActive();
         if (activeMode.type === 'print' && !isClosing) renderPrintOverlay(activeMode.index); // refit the open photo
         if (overlayRenderPaused) drawRoom();
-      });
+      }
+      // Runs whenever the drawing area really changes size, whatever the reason (keyboard, address bar,
+      // turning the phone, split screen), and once more by hand in case the first reading was early
+      const refit = () => { if (measureArea()) fitToScreen(); };
+      new ResizeObserver(refit).observe(stageEl);
+      window.addEventListener('resize', refit);
+      window.addEventListener('pageshow', refit);
 
       // Phones can drop the 3D picture while the browser is in the background; rebuild what three.js cannot
       renderer.domElement.addEventListener('webglcontextrestored', () => {
@@ -2419,6 +2475,8 @@
           p.group.rotation.set(p.rotX, p.rotY, p.rotZ);
         }
 
+        // At rest the camera always sits exactly at its place for the current screen
+        if (interactive && !isClosing && !panTween && !drag && !gsap.isTweening(camera.position)) applyHome();
         camera.lookAt(lookAtTarget);
         // With the wall baked, the shadow map only has to keep up with the swaying prints
         if (lite.ready && (lite.frame++ & 1) === 0) renderer.shadowMap.needsUpdate = true;

@@ -29,10 +29,8 @@ body,
 }
 
 .app-root {
-  position: relative;
-  width: 100vw;
-  height: 100vh;
-  height: 100dvh;
+  position: absolute;
+  inset: 0; /* fills the visible page itself; 100vh is wrong while phone bars or the keyboard move */
   overflow: hidden;
   background: radial-gradient(circle at 55% 48%, #2a221a 0%, #14100d 100%);
 }

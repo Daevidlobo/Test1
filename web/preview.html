@@ -144,21 +144,23 @@
             return { frames, settled, duration: clock };
           }
 
-          let sim = null, lead = null;
+          let sim = null, lead = null, held = false;
+          const loops = [];
           const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
           if (!still && Element.prototype.animate) {
             sim = simulate();
             const opts = { duration: sim.duration * 1000, iterations: Infinity };
             const px = (v) => (v / 10).toFixed(3) + '%', py = (v) => (v / 4.18).toFixed(3) + '%'; // of the logo's own box
-            lead = $('.dl-mover').animate(sim.frames.map((f) => ({
+            const play = (el, frames) => { const a = el.animate(frames, opts); loops.push(a); return a; };
+            lead = play($('.dl-mover'), sim.frames.map((f) => ({
               transform: `translate(${px(f.x)}, ${py(-f.y)}) scale(${(1 + f.s * 0.55).toFixed(5)}, ${(1 - f.s).toFixed(5)})`,
-            })), opts);
-            veil.querySelectorAll('.dl-rot').forEach((el) => el.animate(sim.frames.map((f) => ({ transform: `rotate(${f.a.toFixed(5)}rad)` })), opts));
-            $('.dl-shadow').animate(sim.frames.map((f) => {
+            })));
+            veil.querySelectorAll('.dl-rot').forEach((el) => play(el, sim.frames.map((f) => ({ transform: `rotate(${f.a.toFixed(5)}rad)` }))));
+            play($('.dl-shadow'), sim.frames.map((f) => {
               const lift = Math.min(1, Math.max(0, f.y) / 660);
               const span = 0.42 + 0.58 * Math.abs(Math.cos(f.a));
               return { transform: `translate(${(f.x / 9.2).toFixed(3)}%, 0) scale(${(span * (1 + lift * 0.25)).toFixed(4)}, 1)`, opacity: (1 - lift * 0.72).toFixed(4) };
-            }), opts);
+            }));
           }
 
           // Time (ms on the loop's clock) at which turn number n has landed and settled
@@ -184,43 +186,48 @@
           progress(0);
           if (sim) ticker = setInterval(paint, 200);
 
-          // Next moment the logo is lying still: heavy one-off GPU work goes there so it never cuts into a jump
-          function whenStill() {
-            if (!sim) return Promise.resolve();
-            let n = 1;
-            while (settledAt(n) < clock()) n++;
-            return new Promise((done) => setTimeout(done, settledAt(n) - clock() + 60));
+          // Heavy one-off graphics work would make the logo stutter on some phones, so it may only run while
+          // the logo is lying still between jumps. calm(ms) waits for a still moment with at least that much
+          // time left. From the last turn on, the logo simply stays down until everything is ready.
+          const pause = (ms) => new Promise((done) => setTimeout(done, Math.max(0, ms)));
+          async function calm(need = 0) {
+            if (!sim) return;
+            need = Math.min(need, REST * 1000 - 60);
+            while (!held) {
+              let n = 1;
+              while (settledAt(n) + REST * 1000 - need < clock()) n++;
+              const start = settledAt(n) + 40;
+              if (clock() >= start) {
+                if (n < TURNS) return;
+                loops.forEach((a) => a.pause());
+                held = performance.now();
+                paint();
+                return;
+              }
+              await pause(start - clock() + 4);
+            }
           }
 
-          // Opens the room once TURNS turns are complete, or at the next landing if loading took longer.
-          // onReveal runs just before the fade. Returns the wait in ms.
-          const EXIT = 260;
-          function finish(onReveal) {
+          // Opens the room: waits for the last turn, lets the gold fill finish, takes the logo away on the
+          // plain dark screen, and only then uncovers the room. onReveal runs just before it shows.
+          async function finish(onReveal) {
             progress(1);
-            let wait = 300;
-            if (sim) {
-              let n = TURNS;
-              while (settledAt(n) < clock() - 150) n++;
-              wait = Math.max(60, settledAt(n) - clock() + 220);
-            }
-            setTimeout(() => {
-              clearInterval(ticker);
-              // The logo leaves first, on the plain dark screen; only then does the room appear
-              $('.dl-stage').classList.add('gone');
-              setTimeout(() => {
-                onReveal();
-                veil.classList.add('hidden');
-              }, EXIT);
-              setTimeout(() => veil.getAnimations({ subtree: true }).forEach((a) => a.cancel()), EXIT + 700);
-            }, wait);
-            return wait + EXIT;
+            while (sim && !held) await calm(REST * 1000);
+            await pause(sim ? held + 480 - performance.now() : 300);
+            clearInterval(ticker);
+            $('.dl-stage').classList.add('gone');
+            await pause(260);
+            onReveal();
+            veil.classList.add('hidden');
+            await pause(700);
+            loops.forEach((a) => a.cancel());
           }
           function fail(msg) {
             veil.getAnimations({ subtree: true }).forEach((a) => a.pause());
             clearInterval(ticker);
             document.getElementById('loading-error').textContent = msg;
           }
-          return { progress, whenStill, finish, fail, sim };
+          return { progress, calm, finish, fail, sim };
         })();
       </script>
 
@@ -249,6 +256,16 @@
       const stageEl = document.getElementById('canvas-stage');
       const overlayRoot = document.getElementById('overlay-root');
 
+      // Download and unpack the room straight away. None of this touches the graphics chip
+      const dracoLoader = new DRACOLoader();
+      dracoLoader.setDecoderPath('./public/vendor/draco/');
+      const gltfLoader = new GLTFLoader();
+      gltfLoader.setDRACOLoader(dracoLoader);
+      const modelReady = gltfLoader.loadAsync(STUDIO.model, (xhr) => {
+        if (xhr.total > 0) window.dlLoader.progress(Math.min(0.95, xhr.loaded / xhr.total));
+      });
+      modelReady.catch(() => {}); // reported where it is used, further down
+
       const config = await fetch(STUDIO.gallery).then((r) => r.json());
 
       // Three.js Renderer & Scene
@@ -274,9 +291,10 @@
       }
       measureArea();
 
+      await window.dlLoader.calm(240);
       const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-      // Phones draw at the screen's own resolution so the small wall photos stay sharp; if a phone
-      // cannot keep up, checkSpeed() steps this down. Other lighter machines stay at 1.5.
+      // Phones draw at the screen's own resolution so the small wall photos stay sharp; prepareGraphics()
+      // lowers this for phones that cannot keep up. Other lighter machines stay at 1.5.
       let pixelRatio = Math.min(window.devicePixelRatio, IS_TOUCH ? 3 : LOW_TIER ? 1.5 : 2);
       renderer.setPixelRatio(pixelRatio);
       renderer.setSize(area.w, area.h);
@@ -298,7 +316,6 @@
         roomEnv.dispose();
         pmrem.dispose();
       }
-      buildEnvironment();
       scene.environmentIntensity = 0.32;
 
       const camera = new THREE.PerspectiveCamera(27.1, area.w / area.h, 0.05, 30);
@@ -571,8 +588,10 @@
           lite.shadowPlane.receiveShadow = true;
           scene.add(lite.shadowPlane);
         }
-        lite.shadowPlane.scale.set(view.tall ? view.spread : 1, view.tall ? 1.75 : 1, 1);
-        lite.shadowPlane.position.y = view.tall ? view.rope - 0.6 : 1.42;
+        // Upright phones: only as tall as the photos, so it never reaches the telescope, whose shadow is already baked
+        const shadowEnd = view.rope - view.rowGap * 4 - 0.29;
+        lite.shadowPlane.scale.set(view.tall ? view.spread : 1, view.tall ? (view.rope + 0.03 - shadowEnd) / 0.8 : 1, 1);
+        lite.shadowPlane.position.y = view.tall ? (view.rope + 0.03 + shadowEnd) / 2 : 1.42;
         lite.plane.material.map = lite.rt.texture;
         lite.plane.material.needsUpdate = true;
         lite.plane.scale.set(w, h, 1);
@@ -712,17 +731,74 @@
         return i;
       }
 
-      // Load Draco-compressed room.glb
-      const dracoLoader = new DRACOLoader();
-      dracoLoader.setDecoderPath('./public/vendor/draco/');
-      const gltfLoader = new GLTFLoader();
-      gltfLoader.setDRACOLoader(dracoLoader);
-
       const maxAniso = LOW_TIER ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : renderer.capabilities.getMaxAnisotropy();
-      gltfLoader.load(
-        STUDIO.model,
+      // Everything the graphics chip has to do once, cut into small jobs that only run while the logo lies still
+      const quality = { full: pixelRatio, rest: pixelRatio, moving: pixelRatio };
+      async function prepareGraphics() {
+        const gl = renderer.getContext();
+        const pixel = new Uint8Array(4);
+        const settle = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); // wait until the chip is really done
+        const textures = new Set();
+        const meshes = new Map();
+        scene.traverse((obj) => {
+          if (!obj.isMesh) return;
+          [].concat(obj.material).forEach((m) => {
+            if (!meshes.has(m)) meshes.set(m, obj);
+            ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'bumpMap', 'aoMap', 'emissiveMap', 'alphaMap'].forEach((k) => {
+              if (m[k] && m[k].image && m[k].image.complete !== false) textures.add(m[k]);
+            });
+          });
+        });
+        const jobs = [
+          buildEnvironment,
+          ...[...textures].map((tex) => () => renderer.initTexture(tex)),
+          ...[...meshes.values()].map((obj) => () => renderer.compile(obj, camera, scene)),
+        ];
+        if (LOW_TIER) jobs.push(() => bakeWall());
+        jobs.push(() => renderer.render(scene, camera));
+        let cost = 400; // the first job is a long one, so give it a whole pause
+        for (const job of jobs) {
+          await window.dlLoader.calm(cost * 1.5 + 30);
+          const t0 = performance.now();
+          try { job(); settle(); } catch (err) { console.warn('Preparation step skipped', err); }
+          cost = Math.max(performance.now() - t0, Math.min(40, cost * 0.6));
+          await new Promise((next) => setTimeout(next));
+        }
+        if (!IS_TOUCH) return;
+
+        // Time a few real frames and choose how finely this phone draws: as sharp as the screen at rest if it
+        // can, and lighter while the camera is flying, when nobody can see the difference but everyone sees a stutter
+        const times = [];
+        for (let i = 0; i < 4; i++) {
+          await window.dlLoader.calm(cost * 1.5 + 30);
+          const t0 = performance.now();
+          renderer.shadowMap.needsUpdate = true;
+          renderer.render(scene, camera);
+          settle();
+          times.push(performance.now() - t0);
+        }
+        const frame = Math.max(1, Math.min(...times));
+        const fit = (budget, least) => Math.min(quality.full, Math.max(least, quality.full * Math.sqrt(budget / frame)));
+        quality.rest = fit(18, 1.75);
+        quality.moving = fit(6, 1);
+        if (quality.moving > quality.rest * 0.85) quality.moving = quality.rest;
+        // Add ?stats to the address to see what this phone measured
+        if (new URLSearchParams(window.location.search).has('stats')) {
+          const box = document.createElement('div');
+          box.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99;padding:6px 10px;background:#000c;color:#fff;font:12px monospace;pointer-events:none';
+          box.textContent = `frame ${frame.toFixed(1)} ms | sharpness: full ${quality.full.toFixed(2)}, still ${quality.rest.toFixed(2)}, moving ${quality.moving.toFixed(2)}`;
+          document.body.append(box);
+        }
+      }
+      function setSharpness(ratio) {
+        if (Math.abs(ratio - pixelRatio) < 0.01) return;
+        pixelRatio = ratio;
+        renderer.setPixelRatio(ratio);
+      }
+
+      modelReady.then(
         async (gltf) => {
-          window.dlLoader.progress(0.97);
+          window.dlLoader.progress(1);
           roomRoot = gltf.scene;
           roomRoot.traverse((obj) => {
             if (obj.isMesh) {
@@ -777,39 +853,25 @@
           dracoLoader.dispose(); // its background workers are not needed again
           scene.add(roomRoot);
           applyLayout();
-          // Warm everything up behind the loading screen: shaders compile in the background, then the
-          // wall bake and first full render happen while the logo is lying still between jumps
-          try { await renderer.compileAsync(scene, camera); } catch (err) { console.warn('Precompile skipped', err); }
-          await window.dlLoader.whenStill();
-          if (LOW_TIER) {
-            try { bakeWall(); } catch (err) { console.warn('Wall bake skipped', err); }
-          }
-          renderer.render(scene, camera);
-          const revealIn = window.dlLoader.finish(() => {
+          await prepareGraphics();
+          await window.dlLoader.finish(() => {
             refit();
             roomRevealed = true;
             scheduleNudge(4000);
             clock.getDelta();
+            if (hintEl && (view.panMax > 0.001 || IS_TOUCH)) {
+              setTimeout(() => {
+                if (view.panMax <= 0.001) hintEl.textContent = 'Tap a photo, book or object to open it.';
+                hintEl.classList.add('visible');
+              }, 700);
+              setTimeout(() => hintEl.classList.remove('visible'), 7000);
+            }
           });
-          if (hintEl && (view.panMax > 0.001 || IS_TOUCH)) {
-            setTimeout(() => {
-              if (view.panMax <= 0.001) hintEl.textContent = 'Tap a photo, book or object to open it.';
-              hintEl.classList.add('visible');
-            }, revealIn + 700);
-            setTimeout(() => hintEl.classList.remove('visible'), revealIn + 7000);
-          }
-        },
-        (xhr) => {
-          if (xhr.total > 0) {
-            const pct = Math.min(95, Math.round((xhr.loaded / xhr.total) * 100));
-            window.dlLoader.progress(pct / 100);
-          }
-        },
-        (err) => {
-          console.error(err);
-          window.dlLoader.fail('The room could not load. Please refresh to try again.');
         }
-      );
+      ).catch((err) => {
+        console.error(err);
+        window.dlLoader.fail('The room could not load. Please refresh to try again.');
+      });
 
       // ---------------------------------------------------------------------
       // Dynamic Hanging Photo Wall with Real Spring-Pendulum Physics
@@ -1398,9 +1460,6 @@
           isClosing = true;
           if (teleTimeline) { teleTimeline.kill(); teleTimeline = null; }
           stopTelescopeMedia();
-          const bg = document.getElementById('tele-bg');
-          const housing = document.getElementById('tele-housing');
-          const cap = document.getElementById('tele-cap');
           stageEl.className = 'canvas-stage';
           animateCamera(homePos(), homeTarget(), false, 27.1, 0.95);
           if (telePivot && telePivotRestRot) {
@@ -1413,52 +1472,28 @@
               ease: 'power3.inOut',
             });
           }
-          overlayRoot.querySelectorAll('.hud-close-btn, .nav-arrow-btn').forEach((el) => gsap.to(el, { opacity: 0, duration: 0.2 }));
-          if (cap) gsap.to(cap, { opacity: 0, y: 12, duration: 0.22 });
-          if (housing) gsap.to(housing, { scale: 0.24, opacity: 0, duration: 0.34, ease: 'power2.in' });
-          if (bg) {
-            gsap.to(bg, {
-              opacity: 0,
-              duration: 0.38,
-              ease: 'power2.in',
-              onComplete: () => {
-                activeMode = { type: 'room' };
-                overlayRoot.innerHTML = '';
-                isClosing = false;
-              },
-            });
-            return;
-          }
-          activeMode = { type: 'room' };
-          overlayRoot.innerHTML = '';
-          isClosing = false;
+          glideOut('.hud-close-btn, .nav-arrow-btn', {}, 0.2);
+          glideOut('#tele-cap', { transform: 'translateY(12px)' }, 0.22);
+          glideOut('#tele-housing', { transform: 'scale(0.24)' }, 0.34);
+          glideOut('#tele-bg', {}, 0.38).then(() => {
+            activeMode = { type: 'room' };
+            overlayRoot.innerHTML = '';
+            isClosing = false;
+          });
           return;
         } else if (prevMode.type === 'camera') {
           isClosing = true;
           if (camTimeline) { camTimeline.kill(); camTimeline = null; }
           stopCameraVideo();
-          const bg = document.getElementById('cam-bg');
-          const panel = document.getElementById('cam-panel');
           stageEl.className = 'canvas-stage';
           animateCamera(homePos(), homeTarget(), false, 27.1, 0.95);
-          overlayRoot.querySelectorAll('.hud-close-btn').forEach((el) => gsap.to(el, { opacity: 0, duration: 0.2 }));
-          if (panel) gsap.to(panel, { scale: 0.3, opacity: 0, duration: 0.34, ease: 'power2.in' });
-          if (bg) {
-            gsap.to(bg, {
-              opacity: 0,
-              duration: 0.38,
-              ease: 'power2.in',
-              onComplete: () => {
-                activeMode = { type: 'room' };
-                overlayRoot.innerHTML = '';
-                isClosing = false;
-              },
-            });
-            return;
-          }
-          activeMode = { type: 'room' };
-          overlayRoot.innerHTML = '';
-          isClosing = false;
+          glideOut('.hud-close-btn', {}, 0.2);
+          glideOut('#cam-panel', { transform: 'scale(0.3)' }, 0.34);
+          glideOut('#cam-bg', {}, 0.38).then(() => {
+            activeMode = { type: 'room' };
+            overlayRoot.innerHTML = '';
+            isClosing = false;
+          });
           return;
         }
         activeMode = { type: 'room' };
@@ -1691,9 +1726,32 @@
           if (activeMode.type !== 'telescope') return;
           stageEl.className = 'canvas-stage deep-dimmed';
           renderTelescopeOverlay(true);
-          scheduleRenderPause('telescope', 600);
-        }, null, 1.06);
+          if (LOW_TIER) overlayRenderPaused = true;
+          else scheduleRenderPause('telescope', 600);
+        }, null, LOW_TIER ? 1.2 : 1.06); // phones finish the zoom first, then open the panel
       }
+
+      // Opening and closing movements of the big panels. The browser runs these on its own thread from a single
+      // picture of the panel, so they stay smooth however detailed the panel is or busy the page is
+      const EASE_OUT = 'cubic-bezier(0.16, 1, 0.3, 1)';
+      const EASE_IN = 'cubic-bezier(0.55, 0.06, 0.68, 0.19)';
+      function glideIn(target, from, seconds, delay = 0) {
+        const els = typeof target === 'string' ? overlayRoot.querySelectorAll(target) : [target];
+        els.forEach((el) => el.animate([{ ...from, opacity: 0 }, { ...(from.transform && { transform: 'none' }), opacity: 1 }], {
+          duration: seconds * 1000, delay: delay * 1000, easing: EASE_OUT, fill: 'backwards',
+        }));
+      }
+      function glideOut(target, to, seconds) {
+        let last = null;
+        overlayRoot.querySelectorAll(target).forEach((el) => {
+          const now = getComputedStyle(el);
+          const start = { transform: now.transform, opacity: now.opacity };
+          el.getAnimations().forEach((a) => a.cancel());
+          last = el.animate([start, { transform: start.transform, ...to, opacity: 0 }], { duration: seconds * 1000, easing: EASE_IN, fill: 'forwards' });
+        });
+        return last ? last.finished : Promise.resolve();
+      }
+      const PANEL_TIME = 560; // videos start loading after the panel has opened, not during
 
       const teleAlignCache = {};
       const teleAlignCanvas = document.createElement('canvas');
@@ -1802,7 +1860,7 @@
           ? `transform:${cachedTf};transform-origin:50% 50%;`
           : `opacity:0;transform-origin:50% 50%;transition:opacity 0.14s ease;`;
         const mediaMarkup = cur.video
-          ? `<video id="tele-video" src="${cur.video}" muted autoplay playsinline preload="auto" style="${initStyle}"></video>`
+          ? `<video id="tele-video" muted playsinline preload="auto" style="${initStyle}"></video>`
           : cur.image
             ? `<img id="tele-img" src="${cur.image}" alt="${cur.title}" draggable="false" style="${initStyle}" />`
             : `<div class="telescope-blank-sky"><span style="font-size:12px;letter-spacing:0.18em;text-transform:uppercase">${cur.title}</span></div>`;
@@ -1826,13 +1884,10 @@
           </div>
         `;
         if (animateIris) {
-          const bg = document.getElementById('tele-bg');
-          const housing = document.getElementById('tele-housing');
-          const cap = document.getElementById('tele-cap');
-          if (bg) gsap.fromTo(bg, { opacity: 0 }, { opacity: 1, duration: 0.42, ease: 'power2.out' });
-          if (housing) gsap.fromTo(housing, { scale: 0.24, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.56, ease: 'power3.out' });
-          if (cap) gsap.fromTo(cap, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.42, delay: 0.22, ease: 'power2.out' });
-          gsap.fromTo(overlayRoot.querySelectorAll('.hud-close-btn, .nav-arrow-btn'), { opacity: 0 }, { opacity: 1, duration: 0.35, delay: 0.25 });
+          glideIn('#tele-bg', {}, 0.42);
+          glideIn('#tele-housing', { transform: 'scale(0.24)' }, 0.56);
+          glideIn('#tele-cap', { transform: 'translateY(12px)' }, 0.42, 0.22);
+          glideIn('.hud-close-btn, .nav-arrow-btn', {}, 0.35, 0.25);
         }
 
         const advanceNext = () => {
@@ -1858,7 +1913,13 @@
               if (vid.readyState >= 2) onReady();
               else vid.addEventListener('loadeddata', onReady, { once: true });
             }
-            vid.play().catch(() => {});
+            const start = () => {
+              if (!vid.isConnected) return;
+              vid.src = cur.video;
+              vid.play().catch(() => {});
+            };
+            if (animateIris) setTimeout(start, PANEL_TIME);
+            else start();
           }
         } else {
           const img = document.getElementById('tele-img');
@@ -1951,8 +2012,9 @@
           if (activeMode.type !== 'camera') return;
           stageEl.className = 'canvas-stage deep-dimmed';
           renderCameraOverlay(true);
-          scheduleRenderPause('camera', 540);
-        }, null, 1.02);
+          if (LOW_TIER) overlayRenderPaused = true;
+          else scheduleRenderPause('camera', 540);
+        }, null, LOW_TIER ? 1.2 : 1.02); // phones finish the zoom first, then open the panel
       }
 
       const ICON_PLAY = `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"></polygon></svg>`;
@@ -2131,11 +2193,9 @@
         `;
 
         if (animateIn) {
-          const bg = document.getElementById('cam-bg');
-          const panel = document.getElementById('cam-panel');
-          if (bg) gsap.fromTo(bg, { opacity: 0 }, { opacity: 1, duration: 0.38, ease: 'power2.out' });
-          if (panel) gsap.fromTo(panel, { scale: 0.32, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.5, ease: 'power3.out' });
-          gsap.fromTo(overlayRoot.querySelectorAll('.hud-close-btn'), { opacity: 0 }, { opacity: 1, duration: 0.3, delay: 0.2 });
+          glideIn('#cam-bg', {}, 0.38);
+          glideIn('#cam-panel', { transform: 'scale(0.32)' }, 0.5);
+          glideIn('.hud-close-btn', {}, 0.3, 0.2);
         }
 
         const vid = document.getElementById('cam-video');
@@ -2174,7 +2234,9 @@
           dot.onclick = () => loadCameraVideo(Number(dot.dataset.i));
         });
 
-        loadCameraVideo(camIdx);
+        const start = () => { if (vid && vid.isConnected) loadCameraVideo(camIdx); };
+        if (animateIn) setTimeout(start, PANEL_TIME);
+        else start();
       }
 
       // 4. Option A: Hero Editorial Bento Grid Album (Zero Titles / Pure Photos + Click-to-Expand)
@@ -2373,34 +2435,9 @@
       let idleSkip = false;
       let lastDraw = 0;
 
-      // Phones only: watch the real frame rate for the first few seconds and lower the drawing
-      // resolution one step at a time if it is slow. If a step does not help (for example when the
-      // phone itself is holding every page at 30 fps to save battery), sharpness is put back.
-      const speed = { last: 0, gaps: [], before: 0, from: 0, done: !IS_TOUCH };
-      function checkSpeed(now) {
-        const gap = now - speed.last;
-        speed.last = now;
-        if (speed.done || activeMode.type !== 'room' || gap > 250) return;
-        speed.gaps.push(gap);
-        if (speed.gaps.length < 60) return;
-        const typical = speed.gaps.slice(15).sort((a, b) => a - b)[22];
-        speed.gaps = [];
-        const set = (r) => { pixelRatio = r; renderer.setPixelRatio(r); };
-        if (speed.before && typical > speed.before * 0.85) {
-          set(speed.from);
-          speed.done = true;
-        } else if (typical > 24 && pixelRatio > 1.5) {
-          speed.before = typical;
-          speed.from = pixelRatio;
-          set(Math.max(1.5, pixelRatio - 0.75));
-        } else {
-          speed.done = true;
-        }
-      }
       function animate() {
         requestAnimationFrame(animate);
         if (!roomRevealed || document.hidden || overlayRenderPaused) return;
-        checkSpeed(performance.now());
         // Fast desktop screens (120 Hz and up): the gentle idle sway does not need more than 60 fps
         if (!LOW_TIER && performance.now() > lastActivity) {
           if (performance.now() - lastDraw < 12) return;
@@ -2478,8 +2515,10 @@
         // At rest the camera always sits exactly at its place for the current screen
         if (interactive && !isClosing && !panTween && !drag && !gsap.isTweening(camera.position)) applyHome();
         camera.lookAt(lookAtTarget);
+        const flying = !interactive || gsap.isTweening(camera.position);
+        if (IS_TOUCH) setSharpness(flying ? quality.moving : quality.rest);
         // With the wall baked, the shadow map only has to keep up with the swaying prints
-        if (lite.ready && (lite.frame++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
+        if (lite.ready && lite.frame++ % (flying ? 4 : 2) === 0) renderer.shadowMap.needsUpdate = true;
         renderer.render(scene, camera);
       }
       animate();

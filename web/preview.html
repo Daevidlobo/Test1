@@ -7,7 +7,7 @@
     <meta name="description" content="Travel photography by David Lobo: Goa, Utah, New York, Thailand and Ladakh." />
     <meta name="theme-color" content="#14110e" />
     <link rel="icon" href="./public/favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./src/styles/index.css?v=18" />
+    <link rel="stylesheet" href="./src/styles/index.css?v=19" />
     <script>
       // Which version this device gets, decided before anything downloads so the right model starts straight away.
       // Add ?quality=lite or ?quality=high to the address to force either one when testing.
@@ -20,7 +20,7 @@
           touch,
           lite,
           model: lite ? './public/models/room-lite.glb?v=2' : './public/models/room-hi.glb?v=1',
-          gallery: './src/data/gallery.json?v=10',
+          gallery: './src/data/gallery.json?v=11',
         };
         [STUDIO.model, STUDIO.gallery].forEach((href) => {
           const link = document.createElement('link');
@@ -1005,7 +1005,15 @@
             thumbUrl = fav.image.includes('/photos/wall/')
               ? fav.image.replace('/photos/wall/', '/photos/wall-thumbs/')
               : fav.image;
-            thumbTex = texLoader.load(thumbUrl);
+            // Fill the card like a real print: crop the photo, never stretch it. The crop is centred unless the
+            // photo has a "focus" in gallery.json, [across, down] from 0 to 1, for the part to keep in view
+            const [focusX, focusY] = fav.focus || [0.5, 0.5];
+            const cardAspect = (w - 0.012) / (h - 0.015);
+            thumbTex = texLoader.load(thumbUrl, (tex) => {
+              const photoAspect = tex.image.naturalWidth / tex.image.naturalHeight;
+              tex.repeat.set(Math.min(1, cardAspect / photoAspect), Math.min(1, photoAspect / cardAspect));
+              tex.offset.set((1 - tex.repeat.x) * focusX, (1 - tex.repeat.y) * (1 - focusY));
+            });
             thumbTex.colorSpace = THREE.SRGBColorSpace;
             thumbTex.anisotropy = maxAniso;
             innerMat = new THREE.MeshStandardMaterial({ map: thumbTex, roughness: 0.62 });
@@ -1420,8 +1428,10 @@
 
       let printLoadToken = 0;
       let isClosing = false;
+      let flight = null; // the photo's movement between the wall and the pop-up
       function closeToRoom() {
         if (isClosing) return;
+        overlayRoot.classList.remove('waiting');
         const prevMode = activeMode;
         if (prevMode.type !== 'print' || !LOW_TIER) resumeRenderLoop();
         if (prevMode.type === 'print') {
@@ -1431,17 +1441,21 @@
           const card = document.getElementById('print-card');
           const slot = card.querySelector('.print-image-slot');
           const p = prints[prevMode.index];
-          const to = wallPose(prevMode.index, card, slot);
+          gsap.killTweensOf(card);
+          gsap.set(card, { clearProps: 'transform,opacity' });
+          const pose = wallPose(prevMode.index, card, slot);
+          const at = { u: Number(card.dataset.u || 1) };
           const move = { duration: 0.56, ease: 'power3.inOut' };
-          gsap.killTweensOf([card, slot]);
+          if (flight) flight.kill();
+          setFlight(pose, card, slot, at.u);
           stageEl.className = 'canvas-stage';
           gsap.to('#print-backdrop', { opacity: 0, duration: 0.5, ease: 'power2.inOut', overwrite: true });
           gsap.to(overlayRoot.querySelectorAll('.hud-close-btn, .nav-arrow-btn, .print-meta-row'), { opacity: 0, duration: 0.16, overwrite: true });
-          gsap.to(slot, { ...to.slot, ...move });
           gsap.to('.print-shade', { opacity: 0.11, ...move });
-          gsap.to(card, {
-            ...to.card,
+          flight = gsap.to(at, {
+            u: 0,
             ...move,
+            onUpdate: () => setFlight(pose, card, slot, at.u),
             onComplete: () => {
               // Put the real photo back and draw it before the flying copy is taken away, so nothing blinks
               activeMode = { type: 'room' };
@@ -1515,26 +1529,42 @@
         if (lite.ready) renderer.shadowMap.needsUpdate = true;
         renderer.render(scene, camera);
       }
-      // Transforms that lay the pop-up card exactly over a photo on the wall, border and picture separately
+      // Where a photo hangs, in the pop-up card's own terms: the card's place, tilt and size on screen,
+      // and the size and place of the picture inside its paper border
       function wallPose(idx, card, slot) {
         const p = prints[idx];
         const r = getPrintScreenRect(idx);
         const W = card.offsetWidth, H = card.offsetHeight, w = slot.offsetWidth, h = slot.offsetHeight;
         return {
-          card: {
-            x: r.cx - (card.offsetLeft + W / 2),
-            y: r.cy - (card.offsetTop + H / 2),
-            scaleX: r.wPx / W,
-            scaleY: r.hPx / H,
-            rotation: r.rotDeg,
-          },
-          slot: {
-            x: W / 2 - (slot.offsetLeft + w / 2),
-            y: H * (0.5 - 0.001 / p.h) - (slot.offsetTop + h / 2),
-            scaleX: (((p.w - 0.012) / p.w) * W) / w,
-            scaleY: (((p.h - 0.015) / p.h) * H) / h,
-          },
+          W, H, w, h,
+          focus: config.favorites[idx].focus || [0.5, 0.5],
+          slotX: slot.offsetLeft + w / 2 - W / 2,
+          slotY: slot.offsetTop + h / 2 - H / 2,
+          x: r.cx - (card.offsetLeft + W / 2),
+          y: r.cy - (card.offsetTop + H / 2),
+          tilt: r.rotDeg,
+          cardW: r.wPx,
+          cardH: r.hPx,
+          photoW: (r.wPx * (p.w - 0.012)) / p.w,
+          photoH: (r.hPx * (p.h - 0.015)) / p.h,
+          photoY: (-0.001 / p.h) * r.hPx,
         };
+      }
+      // Places the card between the wall (u = 0) and the open pop-up (u = 1). The crop opens up on the way
+      // and the photo itself keeps its true proportions in every frame
+      function setFlight(pose, card, slot, u) {
+        const mix = (a, b) => a + (b - a) * u;
+        const cw = mix(pose.cardW, pose.W) / pose.W, ch = mix(pose.cardH, pose.H) / pose.H;
+        const pw = mix(pose.photoW, pose.w), ph = mix(pose.photoH, pose.h);
+        const cover = Math.max(pw / pose.w, ph / pose.h);
+        card.style.transform = u === 1 ? '' : `translate(${mix(pose.x, 0)}px, ${mix(pose.y, 0)}px) rotate(${mix(pose.tilt, 0)}deg) scale(${cw}, ${ch})`;
+        slot.style.transform = u === 1 ? '' : `translate(${mix(0, pose.slotX) / cw - pose.slotX}px, ${mix(pose.photoY, pose.slotY) / ch - pose.slotY}px) scale(${pw / (pose.w * cw)}, ${ph / (pose.h * ch)})`;
+        const shiftX = ((0.5 - pose.focus[0]) * (cover * pose.w - pw) * pose.w) / pw;
+        const shiftY = ((0.5 - pose.focus[1]) * (cover * pose.h - ph) * pose.h) / ph;
+        slot.querySelectorAll('img').forEach((img) => {
+          img.style.transform = u === 1 ? '' : `translate(${shiftX}px, ${shiftY}px) scale(${(cover * pose.w) / pw}, ${(cover * pose.h) / ph})`;
+        });
+        card.dataset.u = u;
       }
 
       function openPrint(idx, fromWall = true) {
@@ -1603,11 +1633,12 @@
         const buttons = overlayRoot.querySelectorAll('.hud-close-btn, .nav-arrow-btn');
         const FLIGHT = 0.64;
         if (fromWall) {
-          const from = wallPose(idx, card, slot);
+          const pose = wallPose(idx, card, slot);
           const move = { duration: FLIGHT, ease: 'power3.inOut' };
-          const flat = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
-          gsap.fromTo(card, from.card, { ...flat, rotation: 0, ...move });
-          gsap.fromTo(slot, from.slot, { ...flat, ...move });
+          const at = { u: 0 };
+          setFlight(pose, card, slot, 0);
+          if (flight) flight.kill();
+          flight = gsap.to(at, { u: 1, ...move, onUpdate: () => setFlight(pose, card, slot, at.u) });
           gsap.fromTo('.print-shade', { opacity: 0.11 }, { opacity: 0, ...move }); // room light on the paper, fading as it lifts off
           gsap.fromTo('#print-backdrop', { opacity: 0 }, { opacity: 1, duration: FLIGHT * 0.85, ease: 'power2.inOut' });
           gsap.fromTo('.print-meta-row', { opacity: 0 }, { opacity: 1, duration: 0.3, delay: FLIGHT * 0.72 });
@@ -1630,6 +1661,7 @@
             img.alt = '';
             img.draggable = false;
             img.className = 'print-hq';
+            img.style.transform = slot.firstElementChild.style.transform; // it may arrive just before landing
             slot.append(img);
             gsap.fromTo(img, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: 'none' });
             // Have the neighbours ready so stepping through is instant
@@ -1700,6 +1732,7 @@
         gsap.killTweensOf(camera);
         if (telePivot) gsap.killTweensOf(telePivot.rotation);
 
+        buildPanel(renderTelescopeOverlay);
         teleTimeline = gsap.timeline();
         // Beat 1: Zoom directly onto the telescope on the left while turning its brass eyecup straight toward the viewer
         teleTimeline.to(camera.position, { x: pivotPos.x, y: pivotPos.y + 0.01, z: pivotPos.z + 0.78 * zoom, duration: 0.82, ease: 'power3.inOut' }, 0);
@@ -1714,7 +1747,7 @@
           }, 0);
         }
         // Beat 2: Push straight into the circular brass eyecup as FOV narrows
-        teleTimeline.to(camera.position, { z: pivotPos.z + 0.31 * zoom, y: pivotPos.y, duration: 0.44, ease: 'power2.in' }, 0.74);
+        teleTimeline.to(camera.position, { z: pivotPos.z + 0.38 * zoom, y: pivotPos.y, duration: 0.44, ease: 'power2.in' }, 0.74);
         teleTimeline.to(camera, {
           fov: 16,
           duration: 0.44,
@@ -1724,11 +1757,9 @@
         // Beat 3: Iris-open the circular viewfinder right out of the eyepiece
         teleTimeline.call(() => {
           if (activeMode.type !== 'telescope') return;
-          stageEl.className = 'canvas-stage deep-dimmed';
-          renderTelescopeOverlay(true);
-          if (LOW_TIER) overlayRenderPaused = true;
-          else scheduleRenderPause('telescope', 600);
-        }, null, LOW_TIER ? 1.2 : 1.06); // phones finish the zoom first, then open the panel
+          openPanel();
+          scheduleRenderPause('telescope', LOW_TIER ? 170 : 600);
+        }, null, 1.06);
       }
 
       // Opening and closing movements of the big panels. The browser runs these on its own thread from a single
@@ -1737,9 +1768,28 @@
       const EASE_IN = 'cubic-bezier(0.55, 0.06, 0.68, 0.19)';
       function glideIn(target, from, seconds, delay = 0) {
         const els = typeof target === 'string' ? overlayRoot.querySelectorAll(target) : [target];
-        els.forEach((el) => el.animate([{ ...from, opacity: 0 }, { ...(from.transform && { transform: 'none' }), opacity: 1 }], {
-          duration: seconds * 1000, delay: delay * 1000, easing: EASE_OUT, fill: 'backwards',
-        }));
+        els.forEach((el) => {
+          const a = el.animate([{ ...from, opacity: 0.01 }, { ...(from.transform && { transform: 'none' }), opacity: 1 }], {
+            duration: seconds * 1000, delay: delay * 1000, easing: EASE_OUT, fill: 'backwards',
+          });
+          a.pause();
+          panel.moves.push(a);
+        });
+      }
+      // The big panels are built the moment an object is tapped, while the zoom is only just starting, and wait
+      // invisibly. At the right point of the zoom they only have to be set moving, which costs almost nothing
+      let panel = null;
+      function buildPanel(render) {
+        panel = { moves: [] };
+        panel.opened = new Promise((done) => { panel.done = done; });
+        overlayRoot.classList.add('waiting');
+        render(true);
+      }
+      function openPanel() {
+        overlayRoot.classList.remove('waiting');
+        stageEl.className = 'canvas-stage deep-dimmed';
+        panel.moves.forEach((a) => a.play());
+        setTimeout(panel.done, 560); // videos start loading once the panel has opened, not during
       }
       function glideOut(target, to, seconds) {
         let last = null;
@@ -1751,7 +1801,6 @@
         });
         return last ? last.finished : Promise.resolve();
       }
-      const PANEL_TIME = 560; // videos start loading after the panel has opened, not during
 
       const teleAlignCache = {};
       const teleAlignCanvas = document.createElement('canvas');
@@ -1885,7 +1934,9 @@
         `;
         if (animateIris) {
           glideIn('#tele-bg', {}, 0.42);
-          glideIn('#tele-housing', { transform: 'scale(0.24)' }, 0.56);
+          // The circle opens out of the eyepiece, which the zoom has brought to the middle of the screen
+          const lens = document.getElementById('tele-housing').getBoundingClientRect();
+          glideIn('#tele-housing', { transform: `translateY(${area.h / 2 - lens.top - lens.height / 2}px) scale(0.24)` }, 0.56);
           glideIn('#tele-cap', { transform: 'translateY(12px)' }, 0.42, 0.22);
           glideIn('.hud-close-btn, .nav-arrow-btn', {}, 0.35, 0.25);
         }
@@ -1918,7 +1969,7 @@
               vid.src = cur.video;
               vid.play().catch(() => {});
             };
-            if (animateIris) setTimeout(start, PANEL_TIME);
+            if (animateIris) panel.opened.then(start);
             else start();
           }
         } else {
@@ -1979,7 +2030,7 @@
         camIdx = 0;
         if (camTimeline) { camTimeline.kill(); camTimeline = null; }
 
-        const targetX = camPropRest ? camPropRest.pos.x - 0.02 : 0.28;
+        const targetX = camPropRest ? camPropRest.pos.x + (view.tall ? 0.03 : -0.02) : 0.28; // narrow screens aim right at the camera's own screen
         const targetY = camPropRest ? camPropRest.pos.y + 0.175 : 0.92;
         const targetZ = camPropRest ? camPropRest.pos.z + 0.14 : 0.49;
 
@@ -1991,6 +2042,7 @@
           gsap.killTweensOf(camProp.rotation);
         }
 
+        buildPanel(renderCameraOverlay);
         camTimeline = gsap.timeline();
         // Beat 1: Zoom straight onto the retro camera while lifting & flipping it 180 deg to show its rear LCD
         camTimeline.to(camera.position, { x: targetX, y: targetY + 0.01, z: targetZ + 0.62, duration: 0.80, ease: 'power3.inOut' }, 0);
@@ -2010,11 +2062,9 @@
         // Beat 3: Expand the rear LCD playback panel seamlessly over a dark surround
         camTimeline.call(() => {
           if (activeMode.type !== 'camera') return;
-          stageEl.className = 'canvas-stage deep-dimmed';
-          renderCameraOverlay(true);
-          if (LOW_TIER) overlayRenderPaused = true;
-          else scheduleRenderPause('camera', 540);
-        }, null, LOW_TIER ? 1.2 : 1.02); // phones finish the zoom first, then open the panel
+          openPanel();
+          scheduleRenderPause('camera', LOW_TIER ? 170 : 540);
+        }, null, 1.02);
       }
 
       const ICON_PLAY = `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"></polygon></svg>`;
@@ -2235,7 +2285,7 @@
         });
 
         const start = () => { if (vid && vid.isConnected) loadCameraVideo(camIdx); };
-        if (animateIn) setTimeout(start, PANEL_TIME);
+        if (animateIn) panel.opened.then(start);
         else start();
       }
 

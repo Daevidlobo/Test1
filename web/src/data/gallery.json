@@ -172,6 +172,7 @@
       "id": "fav-29",
       "orientation": "landscape",
       "title": "Last Light",
+      "focus": [0.5, 1],
       "image": "./public/photos/wall/wall-29.jpg"
     },
     {

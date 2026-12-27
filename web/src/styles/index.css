@@ -204,6 +204,11 @@ body,
   background: rgba(12, 10, 8, 0.56);
 }
 
+/* A panel that is built but not open yet cannot be touched */
+#overlay-root.waiting * {
+  pointer-events: none;
+}
+
 .print-shade {
   position: absolute;
   inset: 0;

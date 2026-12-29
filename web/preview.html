@@ -7,7 +7,7 @@
     <meta name="description" content="Travel photography by David Lobo: Goa, Utah, New York, Thailand and Ladakh." />
     <meta name="theme-color" content="#14110e" />
     <link rel="icon" href="./public/favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./src/styles/index.css?v=19" />
+    <link rel="stylesheet" href="./src/styles/index.css?v=20" />
     <script>
       // Which version this device gets, decided before anything downloads so the right model starts straight away.
       // Add ?quality=lite or ?quality=high to the address to force either one when testing.
@@ -19,8 +19,8 @@
         window.STUDIO = {
           touch,
           lite,
-          model: lite ? './public/models/room-lite.glb?v=2' : './public/models/room-hi.glb?v=1',
-          gallery: './src/data/gallery.json?v=11',
+          model: lite ? './public/models/room-lite.glb?v=3' : './public/models/room-hi.glb?v=2',
+          gallery: './src/data/gallery.json?v=12',
         };
         [STUDIO.model, STUDIO.gallery].forEach((href) => {
           const link = document.createElement('link');
@@ -234,6 +234,19 @@
       <div id="canvas-stage" class="canvas-stage"></div>
 
       <div id="overlay-root"></div>
+      <details class="credits" id="credits">
+        <summary>Credits</summary>
+        <div class="credits-card">
+          <p>3D models, adapted for this room:</p>
+          <ul>
+            <li><a href="https://sketchfab.com/3d-models/telescope-7220b6283360440fbbf8ccff08e25a7f" target="_blank" rel="noopener">Telescope</a> by Francesco Coldesina</li>
+            <li><a href="https://sketchfab.com/3d-models/monstera-plant-0d8c222518e24142a5b5c4fa939b9960" target="_blank" rel="noopener">Monstera Plant</a> by Planter16</li>
+            <li><a href="https://sketchfab.com/3d-models/retro-table-lamp-baca9eb446f14e88bc373cb920dcb3df" target="_blank" rel="noopener">Retro table lamp</a> by Chequer box</li>
+            <li><a href="https://sketchfab.com/3d-models/shelf-with-brackets-050bcf9595084bc2af370516bf63ed81" target="_blank" rel="noopener">Shelf with brackets</a> by rickmaolly</li>
+          </ul>
+          <p>All four are licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</p>
+        </div>
+      </details>
       <div id="touch-hint" class="touch-hint" aria-hidden="true">Drag to look around. Tap to open.</div>
     </main>
 
@@ -255,6 +268,8 @@
 
       const stageEl = document.getElementById('canvas-stage');
       const overlayRoot = document.getElementById('overlay-root');
+      const creditsEl = document.getElementById('credits');
+      window.addEventListener('pointerdown', (e) => { if (creditsEl.open && !creditsEl.contains(e.target)) creditsEl.open = false; });
 
       // Download and unpack the room straight away. None of this touches the graphics chip
       const dracoLoader = new DRACOLoader();
@@ -331,7 +346,7 @@
       const TALL = {
         minHeight: 1.82, // least room height that must stay visible, in metres
         ropeScale: 0.48, strings: 6, stringGap: 0.163,
-        telescope: { x: -0.315, y: 0.735, z: 0.33, scale: 0.59, tube: 1.2, top: 1.245 },
+        telescope: { x: -0.315, y: 0.735, z: 0.33, scale: 0.7, tube: 1, top: 1.245 },
         table: 0.82, booksShift: 0.28, cameraShift: 0.075,
         hide: ['Prop_RightShelf', 'Prop_ShelfLamp', 'Prop_ShelfPlant', 'Prop_Monstera'],
       };
@@ -858,6 +873,8 @@
             refit();
             roomRevealed = true;
             scheduleNudge(4000);
+            // Work out the album grids one by one while nothing is moving, so books open without a pause
+            config.albums.forEach((a, i) => { if (a.photos) setTimeout(() => { if (activeMode.type === 'room') albumTiles(a.photos); }, 1500 + i * 400); });
             clock.getDelta();
             if (hintEl && (view.panMax > 0.001 || IS_TOUCH)) {
               setTimeout(() => {
@@ -2293,6 +2310,78 @@
       let bentoPhotos = [];
       let bentoLightboxIdx = null;
 
+      // Album photos come in three sizes; the browser picks the smallest one that is sharp on this screen
+      function albumImage(ph, use, tile = '') {
+        const set = [640, 1280, 2048].map((n) => `${ph.src}-${n}.webp ${Math.round(n * Math.min(1, ph.w / ph.h))}w`).join(', ');
+        const sizes = use === 'full' ? `min(86vw, calc(86vh * ${(ph.w / ph.h).toFixed(3)}))` : `(max-width: 768px) ${tile.includes('m-large') ? 92 : 46}vw, min(${tile.includes('d-full') ? '1180px, 92vw' : tile.includes('d-large') ? '782px, 61vw' : '384px, 30vw'})`;
+        return `src="${ph.src}-1280.webp" srcset="${set}" sizes="${sizes}" width="${ph.w}" height="${ph.h}"`;
+      }
+
+      // Upright photos get a tall tile and some wide ones a large tile, chosen so the grid ends without gaps.
+      // Worked out once for three columns (d-) and once for the two phone columns (m-)
+      const albumTileCache = new Map();
+      function albumTiles(photos) {
+        if (albumTileCache.has(photos)) return albumTileCache.get(photos);
+        const tall = photos.map((ph) => ph.h > ph.w);
+        const holes = (big, full, cols) => {
+          const used = new Set();
+          let end = 0;
+          photos.forEach((_, i) => {
+            const w = full.has(i) ? 3 : big.has(i) ? 2 : 1;
+            const h = w > 1 || tall[i] ? 2 : 1;
+            for (let at = 0; ; at++) {
+              const c = at % cols;
+              const r = Math.floor(at / cols);
+              if (c + w > cols) continue;
+              const cells = [];
+              for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cells.push((r + y) * cols + c + x);
+              if (cells.some((k) => used.has(k))) continue;
+              cells.forEach((k) => used.add(k));
+              end = Math.max(end, r + h);
+              break;
+            }
+          });
+          return end * cols - used.size;
+        };
+        const wide = photos.map((_, i) => i).filter((i) => !tall[i]);
+        const ends = [wide[0], wide[wide.length - 1]];
+        const pick = (cols) => {
+          let best = null;
+          const consider = (big, full, cost) => {
+            if (best && cost >= best.score) return;
+            const score = cost + holes(big, full, cols) * 100;
+            if (!best || score < best.score) best = { score, big, full };
+          };
+          // Every few photos a large one; then switch one or two around until the last row is complete.
+          // Full-width photos (three columns only) are the last resort
+          const fulls = cols === 3 ? [[], [ends[0]], [ends[1]], ends] : [[]];
+          fulls.forEach((f) => {
+            const full = new Set(f);
+            const rest = wide.filter((i) => !full.has(i));
+            for (let every = 3; every <= 5; every++) {
+              for (let from = 0; from < Math.min(every, rest.length); from++) {
+                const base = rest.filter((_, k) => k % every === from);
+                const cost = Math.abs(every - 4) + from * 0.5 + f.length * 3;
+                consider(new Set(base), full, cost);
+                const flip = (...ids) => {
+                  const big = new Set(base);
+                  ids.forEach((i) => (big.has(i) ? big.delete(i) : big.add(i)));
+                  consider(big, full, cost + ids.length);
+                };
+                rest.forEach((i) => flip(i));
+                for (let k = 0; k < rest.length && best.score >= 100; k++) rest.slice(k + 1).forEach((j) => flip(rest[k], j));
+              }
+            }
+          });
+          return best;
+        };
+        const desk = pick(3);
+        const phone = pick(2);
+        const tiles = photos.map((_, i) => (tall[i] ? 'is-tall' : `${desk.full.has(i) ? 'd-full ' : desk.big.has(i) ? 'd-large ' : ''}${phone.big.has(i) ? 'm-large' : ''}`));
+        albumTileCache.set(photos, tiles);
+        return tiles;
+      }
+
       function closeBentoLightbox() {
         if (bentoLightboxIdx === null) return;
         const lb = document.getElementById('bento-lb');
@@ -2324,7 +2413,7 @@
           <button class="nav-arrow-btn left" id="bento-prev" aria-label="Previous">‹</button>
           <button class="nav-arrow-btn right" id="bento-next" aria-label="Next">›</button>
           <div class="bento-lightbox-frame" id="bento-lb-frame">
-            ${ph.image ? `<img src="${ph.image}" alt="" />` : `<div class="bento-lightbox-blank"></div>`}
+            ${ph.src ? `<img ${albumImage(ph, 'full')} alt="" />` : `<div class="bento-lightbox-blank"></div>`}
           </div>
         `;
         overlayRoot.appendChild(lb);
@@ -2369,6 +2458,7 @@
 
           const tags = album.tags && album.tags.length ? album.tags : [album.dates].filter(Boolean);
           const desc = album.description || album.subtitle || '';
+          const tiles = albumTiles(bentoPhotos);
 
           overlayRoot.innerHTML = `
             <button class="bento-close-btn" id="btn-back" aria-label="Close">✕</button>
@@ -2382,14 +2472,14 @@
                   ${desc ? `<p class="bento-desc">${desc}</p>` : ''}
                 </div>
               </header>
-              <div class="bento-grid">
+              <div class="bento-grid ${bentoPhotos.some((ph) => ph.src) ? 'has-photos' : ''}">
                 ${bentoPhotos
                   .map((ph, i) => {
                     const mod = i % 5;
-                    const spanClass = mod === 0 ? 'bento-hero' : mod === 4 ? 'bento-wide' : '';
+                    const spanClass = ph.src ? tiles[i] : mod === 0 ? 'bento-hero' : mod === 4 ? 'bento-wide' : '';
                     return `
                       <div class="bento-tile ${spanClass}" data-idx="${i}">
-                        ${ph.image ? `<img src="${ph.image}" alt="" loading="lazy" />` : ''}
+                        ${ph.src ? `<img ${albumImage(ph, 'tile', spanClass)} alt="" loading="lazy" decoding="async" />` : ''}
                       </div>
                     `;
                   })

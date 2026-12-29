@@ -26,3 +26,13 @@ See the notes at the top of that file.
 Each wall photo has four sizes in `public/photos`: `wall` (original), `wall-2560` (desktop pop-up, WebP),
 `wall-1280` (phone pop-up) and `wall-thumbs` (on the wall). A new photo needs all four, with the same file name.
 Browsers keep photos and videos for up to a week, so give a replaced photo a new name.
+
+## Albums (the books)
+
+Each photo in an album has three sizes in `public/photos/albums/<album>`: longest side 640, 1280 and 2048 px, WebP.
+`src/data/gallery.json` points to them without the size, with the photo's shape next to it:
+
+    { "src": "./public/photos/albums/goa/goa-01", "w": 2048, "h": 1152 }
+
+Upright photos get tall tiles by themselves. Raise `gallery.json?v=` near the top of `preview.html` after a change.
+The words and years on the book spines are part of the book textures inside `tools/source/room.glb`.

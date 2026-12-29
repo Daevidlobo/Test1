@@ -1075,6 +1075,33 @@ body,
   }
 }
 
+/* Albums with photos: every tile shape is close to a real photo shape, so little is cropped */
+.bento-grid.has-photos {
+  grid-auto-rows: min(235px, calc((100vw - 116px) / 4.9));
+}
+.bento-grid.has-photos .is-tall {
+  grid-row: span 2;
+}
+@media (min-width: 769px) {
+  .bento-grid.has-photos .d-full {
+    grid-column: span 3;
+    grid-row: span 2;
+  }
+  .bento-grid.has-photos .d-large {
+    grid-column: span 2;
+    grid-row: span 2;
+  }
+}
+@media (max-width: 768px) {
+  .bento-grid.has-photos {
+    grid-auto-rows: calc((100vw - 42px) / 2.9);
+  }
+  .bento-grid.has-photos .m-large {
+    grid-column: span 2;
+    grid-row: span 2;
+  }
+}
+
 @keyframes fadeInScale {
   from {
     opacity: 0;
@@ -1363,5 +1390,57 @@ body {
   }
   .print-image-slot img {
     max-height: 72dvh;
+  }
+}
+
+/* Model credits: small link in the corner of the room, hidden while anything is open */
+.credits {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  z-index: 12;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #f4f0e8;
+}
+#overlay-root:not(:empty) ~ .credits {
+  display: none;
+}
+.credits summary {
+  list-style: none;
+  cursor: pointer;
+  width: max-content;
+  margin-left: auto;
+  padding: 8px 10px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+}
+.credits summary::-webkit-details-marker {
+  display: none;
+}
+.credits summary:hover,
+.credits a:hover {
+  text-decoration: underline;
+}
+.credits-card {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  width: min(300px, calc(100vw - 28px));
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(20, 17, 14, 0.94);
+}
+.credits-card ul {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+.credits-card a {
+  color: #f0c98a;
+}
+@media (pointer: coarse) {
+  .credits summary {
+    padding: 14px 12px;
   }
 }

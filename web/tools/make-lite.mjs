@@ -1,5 +1,5 @@
 // Builds the two web models from tools/source/room.glb (the source; kept outside public so it is not uploaded with the site):
-//   room-hi.glb    desktops: same texture sizes, lighter books, better compression
+//   room-hi.glb    desktops: same texture sizes, better compression
 //   room-lite.glb  phones and weaker machines: smaller textures, simpler meshes
 // Usage (from the web folder):  node tools/make-lite.mjs
 import { NodeIO } from '@gltf-transform/core';
@@ -20,14 +20,15 @@ const BUILDS = [
   {
     out: 'room-hi.glb',
     quality: 92,
-    simplify: [[/^Book_.*_Cover$/, 0.12]],
+    simplify: [],
     size: [[/.*/, 4096]],
+    soft: /^telescope_|^book_/, // textures that can be packed tighter without a visible change
   },
   {
     out: 'room-lite.glb',
     quality: 82,
     simplify: [
-      [/^Book_.*_Cover$/, 0.08],
+      [/^Tele_(Stand|Tube)$/, 0.45],
       [/^Camera_01$/, 0.5],
       [/^Camera_01_strap$/, 0.5],
       [/^Object_10$/, 0.6],
@@ -37,6 +38,7 @@ const BUILDS = [
     size: [
       [/painted_plaster|walnut/i, 1024],
       [/Camera_01_body|Monstera_Leafs1/i, 1024],
+      [/^telescope_|^book_[A-Z]/, 1024],
       [/.*/, 512],
     ],
   },
@@ -74,7 +76,7 @@ for (const build of BUILDS) {
     const size = tex.getSize();
     if (!size) continue;
     const target = Math.min(max, Math.max(size[0], size[1]));
-    await textureCompress({ encoder: sharp, targetFormat: 'webp', quality: build.quality, resize: [target, target], pattern: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') })(doc);
+    await textureCompress({ encoder: sharp, targetFormat: 'webp', quality: build.soft && build.soft.test(name) ? 82 : build.quality, resize: [target, target], pattern: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') })(doc);
   }
 
   await doc.transform(dedup(), prune(), draco({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 12 }));
